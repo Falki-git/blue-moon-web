@@ -8,15 +8,22 @@ import {
   getReservation, updateReservationStatus, markGuestEmailSent,
   insertReservation, updateReservation,
   insertManualBlock, deleteManualBlock,
-  upsertPricingRule, getSetting, upsertSetting,
+  upsertPricingRule, getSetting, upsertSetting, isBookingOpen,
   getKeyLockerCode, isValidKeyLockerCode, KEY_LOCKER_CODE_KEY,
   listCleaningGuests, insertCleaningGuest, updateCleaningGuest, deleteCleaningGuest,
   setGuestReservationLink,
   getCleaningGuestWithRanges, getInvoice, getNextInvoiceSeq, upsertInvoice,
   listCrewDocs, getCrewDoc, insertCrewDoc, updateCrewDoc, deleteCrewDoc,
-  type ReservationStatus, type GuestStayRange, type UpdateReservationInput,
+  listPromoCodes, getPromoCode, getPromoCodeByCode, insertPromoCode, updatePromoCode, deletePromoCode,
+  setPromoCodeActive,
+  type ReservationStatus, type GuestStayRange, type UpdateReservationInput, type PromoCodeInput,
 } from './db';
-import { isInSeason, SEASON_MONTHS, computeTotal, loadPricing } from './pricing';
+import {
+  applyPromo, generatePromoCode, hasAnyPromoPrice, isPromoExpired, isValidPromoCode,
+  normalizePromoCode, promoPricesOf, PROMO_MAX_LEN, PROMO_MIN_LEN, PROMO_MONTH_COLUMNS,
+} from './promo';
+import { isInSeason, currentBookingWindow, fmtWindow, SEASON_MONTHS, computeTotal, loadPricing } from './pricing';
+import { bookingOpenKey, currentSeason, todayIso } from './season';
 import {
   sendEmail, buildGuestBookingApproved, buildGuestDepositReceived, buildGuestInvoiceEmail,
   buildGuestWelcome, buildGuestEvisitorRequest, buildGuestBookingPending,
@@ -58,11 +65,16 @@ function err(status: number, error: string): Response {
 const slugify = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
 /** Every admin-editable setting, with its fallback when nothing has been saved yet. */
-async function readSettings(db: D1Database): Promise<{ minAdvanceDays: number; keyLockerCode: string }> {
+async function readSettings(db: D1Database): Promise<{
+  minAdvanceDays: number; keyLockerCode: string; bookingSeason: number; bookingOpen: boolean;
+}> {
   const val = await getSetting(db, 'min_advance_days');
+  const bookingSeason = currentSeason();
   return {
     minAdvanceDays: val !== null ? (parseInt(val, 10) || 0) : 3,
     keyLockerCode: await getKeyLockerCode(db),
+    bookingSeason,
+    bookingOpen: await isBookingOpen(db, bookingSeason),
   };
 }
 
@@ -242,6 +254,14 @@ function parseReservationBody(
   if (!full_name) return { error: 'Guest name is required' };
   if (!email) return { error: 'Email is required' };
 
+  // Only the shape is checked. The code need not exist any more: a reservation keeps the
+  // code it was booked with even after that code is renamed or deleted, and must still
+  // save. The price comes from the ranges either way.
+  const promo_code = normalizePromoCode(str('promo_code')) || null;
+  if (promo_code && !isValidPromoCode(promo_code)) {
+    return { error: `A promo code is ${PROMO_MIN_LEN}–${PROMO_MAX_LEN} letters or digits` };
+  }
+
   // Deliberately no upper bound: the manual path checks no rules. The stored `guests`
   // total is always the sum, so nothing downstream has to add them up again.
   const adults = Number(body.adults);
@@ -277,6 +297,49 @@ function parseReservationBody(
       discount_pct: totals.discount_pct,
       pricing_snapshot: JSON.stringify(ranges),
       message: nullable('message'),
+      promo_code,
+    },
+  };
+}
+
+/**
+ * Reads a promo code create / edit body. A create with no code gets a generated one; an
+ * edit must name its code. At least one month must carry a price, or the code would
+ * change nothing.
+ */
+function parsePromoBody(
+  body: Record<string, unknown>, mode: 'create' | 'update',
+): { fields: PromoCodeInput } | { error: string } {
+  const code = normalizePromoCode(String(body.code ?? ''));
+  if (!code && mode === 'update') return { error: 'The promo code cannot be empty' };
+  if (code && !isValidPromoCode(code)) {
+    return { error: `A promo code is ${PROMO_MIN_LEN}–${PROMO_MAX_LEN} letters (A–Z) or digits, with no spaces` };
+  }
+
+  const prices = {} as Record<'jun_eur' | 'jul_eur' | 'aug_eur' | 'sep_eur', number | null>;
+  for (const m of SEASON_MONTHS) {
+    const col = PROMO_MONTH_COLUMNS[m];
+    const raw = body[col];
+    if (raw === undefined || raw === null || String(raw).trim() === '') { prices[col] = null; continue; }
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0 || n > 10_000) {
+      return { error: `The ${col.slice(0, 3)} price must be between 0 and 10000` };
+    }
+    prices[col] = Math.round(n);
+  }
+  if (!hasAnyPromoPrice(promoPricesOf(prices))) {
+    return { error: 'Enter a discounted price for at least one month — a promo code without one changes nothing' };
+  }
+
+  const expiresRaw = String(body.expires_on ?? '').trim();
+  if (expiresRaw && !ISO_DATE.test(expiresRaw)) return { error: 'The expiry date must be a yyyy-mm-dd date' };
+
+  return {
+    fields: {
+      code: code || generatePromoCode(),
+      ...prices,
+      note: String(body.note ?? '').trim() || null,
+      expires_on: expiresRaw || null,
     },
   };
 }
@@ -385,13 +448,31 @@ export async function handleAdmin(request: Request, env: Env, ctx: ExecutionCont
       return err(400, 'checkin and checkout must be yyyy-mm-dd dates');
     }
     if (checkOut <= checkIn) return err(400, 'Check-out must be after check-in');
-    const total = computeTotal(checkIn, checkOut, await loadPricing(env.DB));
+
+    // A code that has expired or been deactivated still prices here: this is the owner
+    // entering a stay by hand, which no booking rule binds. Both go back so the page can
+    // say so.
+    let pricing = await loadPricing(env.DB);
+    let promoExpiredOn: string | null = null;
+    let promoInactive = false;
+    const promoRaw = normalizePromoCode(url.searchParams.get('promo') ?? '');
+    if (promoRaw) {
+      const promo = await getPromoCodeByCode(env.DB, promoRaw);
+      if (!promo) return err(404, `There is no promo code ${promoRaw}`);
+      pricing = applyPromo(pricing, promoPricesOf(promo));
+      if (isPromoExpired(promo.expires_on, todayIso())) promoExpiredOn = promo.expires_on;
+      promoInactive = !promo.active;
+    }
+
+    const total = computeTotal(checkIn, checkOut, pricing);
     return ok({
       nights: total.nights,
       totalEur: total.totalEur,
       fullTotalEur: total.fullTotalEur,
       discountPct: total.discountPct,
       ranges: rangesFromPriceTotal(total, checkIn),
+      promoExpiredOn,
+      promoInactive,
     });
   }
 
@@ -690,7 +771,9 @@ export async function handleAdmin(request: Request, env: Env, ctx: ExecutionCont
     const to   = String(body.to   ?? '').trim();
     const note = String(body.note ?? '').trim();
     if (!from || !to) return err(400, 'from and to are required');
-    if (!isInSeason(from) || !isInSeason(to)) return err(400, 'Dates must be within the season');
+    if (!isInSeason(from) || !isInSeason(to)) {
+      return err(400, `Dates must be within the season (${fmtWindow(currentBookingWindow())})`);
+    }
     if (to < from) return err(400, 'to must be on or after from');
     const id = crypto.randomUUID();
     await insertManualBlock(env.DB, { id, from_date: from, to_date: to, note: note || null });
@@ -733,6 +816,55 @@ export async function handleAdmin(request: Request, env: Env, ctx: ExecutionCont
     return ok({ month, rate_eur: roundedRate, discount_rate_eur: roundedDisc });
   }
 
+  // ── Promo codes ──────────────────────────────────────────────────────────
+
+  if (path === 'promo-codes' && request.method === 'GET') {
+    return ok({ promoCodes: await listPromoCodes(env.DB) });
+  }
+
+  if (path === 'promo-codes' && request.method === 'POST') {
+    const body = await readJson(request);
+    if (!body) return err(400, 'Invalid JSON');
+    const parsed = parsePromoBody(body, 'create');
+    if ('error' in parsed) return err(400, parsed.error);
+    if (await getPromoCodeByCode(env.DB, parsed.fields.code)) {
+      return err(409, `The promo code ${parsed.fields.code} already exists`);
+    }
+    const id = crypto.randomUUID();
+    await insertPromoCode(env.DB, id, parsed.fields);
+    return ok({ id, code: parsed.fields.code });
+  }
+
+  const promoMatch = path.match(/^promo-codes\/([^/]+)$/);
+
+  if (promoMatch && request.method === 'PUT') {
+    const id = promoMatch[1];
+    const body = await readJson(request);
+    if (!body) return err(400, 'Invalid JSON');
+    if (!await getPromoCode(env.DB, id)) return err(404, 'Promo code not found');
+    const parsed = parsePromoBody(body, 'update');
+    if ('error' in parsed) return err(400, parsed.error);
+    const clash = await getPromoCodeByCode(env.DB, parsed.fields.code);
+    if (clash && clash.id !== id) return err(409, `The promo code ${parsed.fields.code} already exists`);
+    await updatePromoCode(env.DB, id, parsed.fields);
+    return ok();
+  }
+
+  const promoActiveMatch = path.match(/^promo-codes\/([^/]+)\/active$/);
+  if (promoActiveMatch && request.method === 'POST') {
+    const body = await readJson(request);
+    if (!body) return err(400, 'Invalid JSON');
+    if (typeof body.active !== 'boolean') return err(400, 'active must be true or false');
+    if (!await getPromoCode(env.DB, promoActiveMatch[1])) return err(404, 'Promo code not found');
+    await setPromoCodeActive(env.DB, promoActiveMatch[1], body.active);
+    return ok();
+  }
+
+  if (promoMatch && request.method === 'DELETE') {
+    await deletePromoCode(env.DB, promoMatch[1]);
+    return ok();
+  }
+
   if (path === 'settings' && request.method === 'GET') {
     return ok(await readSettings(env.DB));
   }
@@ -757,6 +889,16 @@ export async function handleAdmin(request: Request, env: Env, ctx: ExecutionCont
         return err(400, 'keyLockerCode must be exactly 4 digits');
       }
       await upsertSetting(env.DB, KEY_LOCKER_CODE_KEY, code);
+    }
+
+    // The season travels with the switch, so a page left open across 1 November cannot
+    // open the new season while showing the old one.
+    if (body.bookingOpen !== undefined) {
+      if (typeof body.bookingOpen !== 'boolean') return err(400, 'bookingOpen must be true or false');
+      if (Number(body.season) !== currentSeason()) {
+        return err(409, 'The season has changed since this page was loaded. Reload and try again.');
+      }
+      await upsertSetting(env.DB, bookingOpenKey(currentSeason()), body.bookingOpen ? '1' : '0');
     }
 
     return ok(await readSettings(env.DB));

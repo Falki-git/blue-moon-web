@@ -3,30 +3,33 @@ import { Image } from 'astro:assets';
 import PageLayout from '../../layouts/PageLayout.astro';
 import type { Translations } from '../../i18n/utils';
 import heroBg from '../../assets/gallery/livingroom-8.jpg';
-import hotTub from '../../assets/gallery/hot-tub.png';
-import bedroom1 from '../../assets/gallery/bedroom1-1.jpg';
-import bedroom1b from '../../assets/gallery/bedroom1-2.jpg';
-import bedroom1c from '../../assets/gallery/bedroom1-4.jpg';
-import bedroom2b from '../../assets/gallery/bedroom2-2.jpg';
-import bedroom2c from '../../assets/gallery/bedroom2-4.jpg';
-import bedroom2d from '../../assets/gallery/bedroom2-5.jpg';
-import kitchen from '../../assets/gallery/kitchen1-1.jpg';
-import kitchen2 from '../../assets/gallery/kitchen1-2.jpg';
-import kitchen3 from '../../assets/gallery/kitchen1-3.jpg';
-import livingroom1 from '../../assets/gallery/livingroom-1.jpg';
 import bathroom from '../../assets/gallery/bathroom1-1.jpg';
 import bathroom1b from '../../assets/gallery/bathroom1-2.jpg';
 import bathroom2 from '../../assets/gallery/Bathroom2.jpg';
-import carouselImg1 from '../../assets/gallery/livingroom-5.jpg';
-import carouselImg2 from '../../assets/gallery/livingroom-3.jpg';
 import carouselImg3 from '../../assets/gallery/terrace-13.jpg';
-import carouselImg4 from '../../assets/gallery/bedroom1-5.jpg';
 import carouselImg5 from '../../assets/gallery/reviews-1.jpg';
-import terrace12 from '../../assets/gallery/terrace-12.jpg';
-import terrace11 from '../../assets/gallery/terrace-11.jpg';
-import terrace6 from '../../assets/gallery/terrace-6.jpg';
-import hotTub2 from '../../assets/gallery/hot-tub-2.jpg';
-import livingroom7 from '../../assets/gallery/livingroom-7.jpg';
+import overview1 from '../../assets/gallery/apartment-overview-1.jpg';
+import overview2 from '../../assets/gallery/apartment-overview-2.jpg';
+import overview4 from '../../assets/gallery/apartment-overview-4.jpg';
+import terrace1 from '../../assets/gallery/apartment-terrace-1.jpg';
+import terrace2 from '../../assets/gallery/apartment-terrace-2.jpg';
+import terrace3 from '../../assets/gallery/apartment-terrace-3.jpg';
+import terrace4 from '../../assets/gallery/apartment-terrace-4.jpg';
+import terrace5 from '../../assets/gallery/apartment-terrace-5.jpg';
+import terrace6 from '../../assets/gallery/apartment-terrace-6.jpg';
+import terrace7 from '../../assets/gallery/apartment-terrace-7.jpg';
+import terrace8 from '../../assets/gallery/apartment-terrace-8.jpg';
+import bedrooms1 from '../../assets/gallery/apartment-bedrooms-1.jpg';
+import bedrooms2 from '../../assets/gallery/apartment-bedrooms-2.jpg';
+import bedrooms3 from '../../assets/gallery/apartment-bedrooms-3.jpg';
+import bedrooms4 from '../../assets/gallery/apartment-bedrooms-4.jpg';
+import bedrooms5 from '../../assets/gallery/apartment-bedrooms-5.jpg';
+import bedrooms6 from '../../assets/gallery/apartment-bedrooms-6.jpg';
+import kitchen1 from '../../assets/gallery/apartment-kitchen-1.jpg';
+import kitchen2 from '../../assets/gallery/apartment-kitchen-2.jpg';
+import kitchen3 from '../../assets/gallery/apartment-kitchen-3.jpg';
+import kitchen4 from '../../assets/gallery/apartment-kitchen-4.jpg';
+import kitchen5 from '../../assets/gallery/apartment-kitchen-5.jpg';
 
 interface Props {
   lang: string;
@@ -67,10 +70,10 @@ const prefix = lang === 'en' ? '' : `/${lang}`;
         <div>
           <div class="carousel" id="overview-carousel">
             <div class="carousel__track">
-              <div class="carousel__slide"><Image src={carouselImg1} alt="Living room" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
-              <div class="carousel__slide"><Image src={carouselImg2} alt="Living room" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={overview1} alt="Living room with terrace and sea view" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={overview2} alt="Open-plan living room, dining area and kitchen" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
               <div class="carousel__slide"><Image src={carouselImg3} alt="Terrace view" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" style="object-position: 30% center;" /></div>
-              <div class="carousel__slide"><Image src={carouselImg4} alt="Bedroom" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" style="object-position: 10% center;" /></div>
+              <div class="carousel__slide"><Image src={overview4} alt="Bedroom" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
               <div class="carousel__slide"><Image src={carouselImg5} alt="Guest review" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
             </div>
             <button class="carousel__btn carousel__btn--prev" aria-label="Previous image">
@@ -99,12 +102,14 @@ const prefix = lang === 'en' ? '' : `/${lang}`;
         <div>
           <div class="carousel" id="terrace-carousel">
             <div class="carousel__track">
-              <div class="carousel__slide"><Image src={terrace11} alt="Terrace" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
-              <div class="carousel__slide"><Image src={hotTub} alt="Hot tub on terrace" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
-              <div class="carousel__slide"><Image src={hotTub2} alt="Hot tub on terrace" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
-              <div class="carousel__slide"><Image src={terrace6} alt="Terrace view" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
-              <div class="carousel__slide"><Image src={terrace12} alt="Terrace" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
-              <div class="carousel__slide"><Image src={livingroom7} alt="Living room" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={terrace1} alt="Hot tub on the terrace with sea view" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={terrace2} alt="Sea view from the covered terrace" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={terrace3} alt="Terrace dining table under the pergola" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={terrace4} alt="Hot tub and terrace lounge" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={terrace5} alt="Terrace lounge, sun lounger and hot tub" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={terrace6} alt="Sea view from the terrace" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={terrace7} alt="Terrace lounge with sun lounger and grill" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={terrace8} alt="Terrace at night with pergola lighting" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
             </div>
             <button class="carousel__btn carousel__btn--prev" aria-label="Previous image">
               <svg width="9" height="16" viewBox="0 0 9 16" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M8 1L1 8L8 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -119,6 +124,8 @@ const prefix = lang === 'en' ? '' : `/${lang}`;
               <button class="carousel__dot" aria-label="Slide 4"></button>
               <button class="carousel__dot" aria-label="Slide 5"></button>
               <button class="carousel__dot" aria-label="Slide 6"></button>
+              <button class="carousel__dot" aria-label="Slide 7"></button>
+              <button class="carousel__dot" aria-label="Slide 8"></button>
             </div>
           </div>
         </div>
@@ -140,12 +147,12 @@ const prefix = lang === 'en' ? '' : `/${lang}`;
         <div>
           <div class="carousel" id="bedroom-carousel" style="aspect-ratio: 16/9;">
             <div class="carousel__track">
-              <div class="carousel__slide"><Image src={bedroom1} alt="Bedroom" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
-              <div class="carousel__slide"><Image src={bedroom1b} alt="Bedroom" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
-              <div class="carousel__slide"><Image src={bedroom1c} alt="Bedroom" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
-              <div class="carousel__slide"><Image src={bedroom2b} alt="Bedroom" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
-              <div class="carousel__slide"><Image src={bedroom2c} alt="Bedroom" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
-              <div class="carousel__slide"><Image src={bedroom2d} alt="Bedroom" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={bedrooms1} alt="Bedroom with feature wall" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={bedrooms2} alt="Bedroom with en-suite bathroom" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={bedrooms3} alt="Second bedroom" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={bedrooms4} alt="Bedroom with wall-mounted TV" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={bedrooms5} alt="Bedroom at night" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={bedrooms6} alt="Bedroom in the evening light" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
             </div>
             <button class="carousel__btn carousel__btn--prev" aria-label="Previous image">
               <svg width="9" height="16" viewBox="0 0 9 16" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M8 1L1 8L8 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -180,10 +187,11 @@ const prefix = lang === 'en' ? '' : `/${lang}`;
         <div>
           <div class="carousel" id="kitchen-carousel">
             <div class="carousel__track">
-              <div class="carousel__slide"><Image src={kitchen3} alt="Kitchen" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={kitchen1} alt="Kitchen and dining table" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
               <div class="carousel__slide"><Image src={kitchen2} alt="Kitchen" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
-              <div class="carousel__slide"><Image src={kitchen} alt="Kitchen" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
-              <div class="carousel__slide"><Image src={livingroom1} alt="Living room" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={kitchen3} alt="Kitchen with dishwasher" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={kitchen4} alt="Kitchen and dining area" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={kitchen5} alt="Coffee machine" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" style="object-position: center 40%;" /></div>
             </div>
             <button class="carousel__btn carousel__btn--prev" aria-label="Previous image">
               <svg width="9" height="16" viewBox="0 0 9 16" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M8 1L1 8L8 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -196,6 +204,7 @@ const prefix = lang === 'en' ? '' : `/${lang}`;
               <button class="carousel__dot" aria-label="Slide 2"></button>
               <button class="carousel__dot" aria-label="Slide 3"></button>
               <button class="carousel__dot" aria-label="Slide 4"></button>
+              <button class="carousel__dot" aria-label="Slide 5"></button>
             </div>
           </div>
         </div>

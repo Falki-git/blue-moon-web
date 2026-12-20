@@ -1,6 +1,7 @@
 import type { Env } from './index';
 import type { ReservationRow } from './db';
 import { depositEur } from './pricing';
+import { todayIso } from './season';
 import { getTranslations, INTL_LOCALE_MAP, type SupportedLang, SUPPORTED_LANGS } from '../i18n/utils';
 
 function tpl(s: string, vars: Record<string, string | number>): string {
@@ -151,7 +152,7 @@ ${content}
 <tr>
   <td style="background-color:#061324;padding:14px 32px;text-align:center;">
     <span style="font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#5a7080;">
-      &copy; 2026 Blue Moon Apartment &nbsp;&bull;&nbsp;
+      &copy; ${todayIso().slice(0, 4)} Blue Moon Apartment &nbsp;&bull;&nbsp;
       <a href="${SITE}" style="color:#4A9FD4;text-decoration:none;">bluemoonmandre.eu</a>
     </span>
   </td>
@@ -273,6 +274,7 @@ export function buildOwnerBookingNotification(
     detailRow('Nights',    String(r.nights)),
     detailRow('Guests',    esc(guestsOwner(r))),
     detailRow('Total',          totalHtml(r)),
+    r.promo_code ? detailRow('Promo code', `<strong style="color:#E8A82A;">${esc(r.promo_code)}</strong>`) : null,
     detailRow('Deposit (30%)',  `<strong style="color:#1A5FAD;">€${deposit.toLocaleString('en-GB')}</strong>`),
     detailRow('Pay within',     '<strong>3 days</strong> of approval'),
     r.message  ? detailRow('Message', `<em>${esc(r.message)}</em>`) : null,
@@ -317,6 +319,7 @@ ${detailTable(bookingRows)}
     `Nights:    ${r.nights}`,
     `Guests:    ${guestsOwner(r)}`,
     `Total:     ${totalText(r)}`,
+    r.promo_code ? `Promo code: ${r.promo_code}` : null,
     `Deposit:   €${deposit} (due within 3 days of approval)`,
     r.message  ? `Message: ${r.message}`   : null,
     '',

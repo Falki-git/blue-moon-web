@@ -1,19 +1,21 @@
 ---
 import type { Translations } from '../i18n/utils';
+import { currentSeason } from '../worker/season';
 
 interface Props {
   T: Translations;
+  /** Localised contact page, linked from the notice shown while booking is closed. */
+  contactHref: string;
 }
 
-const { T } = Astro.props;
+const { T, contactHref } = Astro.props;
 const b = T.booking;
 
-const SEASON_MONTHS = [
-  { year: 2026, month: 5 },
-  { year: 2026, month: 6 },
-  { year: 2026, month: 7 },
-  { year: 2026, month: 8 },
-];
+// June–September (0-based months) of the season current at build time. The script
+// redraws the months if /api/availability reports a different season, so the
+// calendar follows the 1 November season change without waiting for a rebuild.
+const season = currentSeason();
+const SEASON_MONTHS = [5, 6, 7, 8].map(month => ({ year: season, month }));
 
 type Cell =
   | { type: 'empty' }
@@ -36,7 +38,9 @@ const grids = SEASON_MONTHS.map(m => ({ ...m, cells: buildMonthGrid(m.year, m.mo
 ---
 
 <div class="bcal" id="bookingCalendar" data-loading="1"
+  data-season={season}
   data-months={JSON.stringify(b.calMonths)}
+  data-dow={JSON.stringify(b.calDow)}
   data-hint-loading={b.calLoading}
   data-hint-select={b.calHintSelect}
   data-hint-checkin={b.calHintCheckin}
@@ -53,8 +57,8 @@ const grids = SEASON_MONTHS.map(m => ({ ...m, cells: buildMonthGrid(m.year, m.mo
       </svg>
     </button>
     <div class="bcal__titles">
-      <span class="bcal__title" id="bcalTitleLeft">{b.calMonths[0]} 2026</span>
-      <span class="bcal__title bcal__title--right" id="bcalTitleRight">{b.calMonths[1]} 2026</span>
+      <span class="bcal__title" id="bcalTitleLeft">{b.calMonths[0]} {season}</span>
+      <span class="bcal__title bcal__title--right" id="bcalTitleRight">{b.calMonths[1]} {season}</span>
     </div>
     <button class="bcal__nav" id="bcalNext" aria-label="Next month" type="button">
       <svg width="8" height="14" viewBox="0 0 8 14" fill="none" aria-hidden="true">
@@ -92,6 +96,16 @@ const grids = SEASON_MONTHS.map(m => ({ ...m, cells: buildMonthGrid(m.year, m.mo
   </div>
 
   <p class="bcal__hint" id="bcalHint">{b.calLoading}</p>
+
+  <!-- Shown over the calendar while the owner has online booking switched off. -->
+  <div class="bcal__closed" id="bcalClosed" hidden>
+    <div class="bcal__closed-card" role="status">
+      <svg class="bcal__closed-icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      <h3 class="bcal__closed-title">{b.calClosedTitle}</h3>
+      <p class="bcal__closed-body">{b.calClosedBody}</p>
+      <a href={contactHref} class="btn btn-primary">{b.calClosedCta}</a>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -105,6 +119,8 @@ const grids = SEASON_MONTHS.map(m => ({ ...m, cells: buildMonthGrid(m.year, m.mo
     pendingCheckinOnly: string[];
     pricing: Record<string, { full: number; discount: number }>;
     season: { start: string; end: string };
+    seasonYear?: number;
+    bookingOpen?: boolean;
     minNights: number;
     depositPct: number;
     minAdvanceDays: number;
@@ -118,8 +134,14 @@ const grids = SEASON_MONTHS.map(m => ({ ...m, cells: buildMonthGrid(m.year, m.mo
   const nextBtn   = document.getElementById('bcalNext') as HTMLButtonElement;
   const hintEl    = document.getElementById('bcalHint')!;
 
+  const closedEl  = document.getElementById('bcalClosed')!;
+
   const monthNames: string[] = JSON.parse(root.getAttribute('data-months')!);
-  const monthYearTitles = monthNames.map(n => `${n} 2026`);
+  const dowNames: string[]   = JSON.parse(root.getAttribute('data-dow')!);
+  let seasonYear = Number(root.getAttribute('data-season'));
+  const monthYearTitle = (i: number) => `${monthNames[i]} ${seasonYear}`;
+  /** True while the owner has online booking switched off: every day is locked. */
+  let bookingClosed = false;
   const i18n = {
     loading:     root.getAttribute('data-hint-loading')!,
     select:      root.getAttribute('data-hint-select')!,
@@ -153,9 +175,38 @@ const grids = SEASON_MONTHS.map(m => ({ ...m, cells: buildMonthGrid(m.year, m.mo
   let pendingCheckoutOnly = new Set<string>();
   let pendingCheckinOnly = new Set<string>();
   let pricing: Record<number, { full: number; discount: number }> = {};
+  /**
+   * The season's pricing with a promo code applied, set by the booking page once a guest
+   * applies one and cleared when they remove it. Kept apart from `pricing` so the
+   * availability fetch landing late cannot overwrite it.
+   */
+  let promoPricing: Record<number, { full: number; discount: number }> | null = null;
   let minNights = 5;
-  let seasonStart = '2026-06-01';
-  let seasonEnd   = '2026-09-30';
+  let seasonStart = `${seasonYear}-06-01`;
+  let seasonEnd   = `${seasonYear}-09-30`;
+
+  /**
+   * Redraws the four month grids for another year, matching the markup the component
+   * renders at build time. Needed only when the season has moved on since the build.
+   */
+  function renderMonths(year: number) {
+    // Astro scopes this component's styles with a data-astro-cid-* attribute on every
+    // element it renders; markup written here has to carry it too or loses its styles.
+    const scope = [...panes.attributes]
+      .filter(a => a.name.startsWith('data-astro-cid-'))
+      .map(a => ` ${a.name}`).join('');
+    panes.innerHTML = [5, 6, 7, 8].map((month, index) => {
+      const startPad = (new Date(year, month, 1).getDay() + 6) % 7;
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      let cells = dowNames.map(d => `<div class="bcal__dow"${scope}>${d}</div>`).join('');
+      cells += `<div class="bcal__cell bcal__cell--empty" aria-hidden="true"${scope}></div>`.repeat(startPad);
+      for (let d = 1; d <= daysInMonth; d++) {
+        const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        cells += `<button type="button" class="bcal__cell bcal__cell--available" data-iso="${iso}" aria-label="${iso}"${scope}>${d}</button>`;
+      }
+      return `<div class="bcal__pane" data-month-index="${index}"${scope}><div class="bcal__grid"${scope}>${cells}</div></div>`;
+    }).join('');
+  }
 
   let twoUp = window.matchMedia('(min-width: 720px)').matches;
   // currentLeft = index in monthNames (0..3). In two-up mode, max is 2 (so we always show pair).
@@ -211,9 +262,9 @@ const grids = SEASON_MONTHS.map(m => ({ ...m, cells: buildMonthGrid(m.year, m.mo
         : (i === currentLeft);
       el.style.display = visible ? '' : 'none';
     });
-    titleL.textContent = monthYearTitles[currentLeft];
+    titleL.textContent = monthYearTitle(currentLeft);
     if (twoUp) {
-      titleR.textContent = monthYearTitles[Math.min(currentLeft + 1, 3)];
+      titleR.textContent = monthYearTitle(Math.min(currentLeft + 1, 3));
       titleR.style.display = '';
     } else {
       titleR.style.display = 'none';
@@ -250,7 +301,7 @@ const grids = SEASON_MONTHS.map(m => ({ ...m, cells: buildMonthGrid(m.year, m.mo
       const isPast = iso < minCheckinIso;
       const isOutOfSeason = iso < seasonStart || iso > seasonEnd;
 
-      if (isPast || isOutOfSeason) {
+      if (bookingClosed || isPast || isOutOfSeason) {
         el.classList.add('bcal__cell--past');
         el.setAttribute('disabled', '');
         return;
@@ -314,9 +365,10 @@ const grids = SEASON_MONTHS.map(m => ({ ...m, cells: buildMonthGrid(m.year, m.mo
     const breakdown: { date: string; fullEur: number; eur: number }[] = [];
     let total = 0;
     let fullTotal = 0;
+    const activePricing = promoPricing ?? pricing;
     for (const d of eachDay(checkIn, checkOut)) {
       const month = Number(d.split('-')[1]);
-      const rates = pricing[month] ?? { full: 0, discount: 0 };
+      const rates = activePricing[month] ?? { full: 0, discount: 0 };
       breakdown.push({ date: d, fullEur: rates.full, eur: rates.discount });
       total += rates.discount;
       fullTotal += rates.full;
@@ -334,7 +386,14 @@ const grids = SEASON_MONTHS.map(m => ({ ...m, cells: buildMonthGrid(m.year, m.mo
     }));
   }
 
+  // The booking page applies or removes a promo code: re-price the selected stay.
+  document.addEventListener('booking-pricing-override', (e) => {
+    promoPricing = (e as CustomEvent).detail as typeof promoPricing;
+    emit();
+  });
+
   function handleClick(iso: string) {
+    if (bookingClosed) return;
     if (blocked.has(iso) || pending.has(iso) || iso < minCheckinIso) return;
     if (iso < seasonStart || iso > seasonEnd) return;
     // Transition dates that are only valid as checkout endpoints
@@ -430,11 +489,24 @@ const grids = SEASON_MONTHS.map(m => ({ ...m, cells: buildMonthGrid(m.year, m.mo
       minNights = data.minNights;
       seasonStart = data.season.start;
       seasonEnd   = data.season.end;
+      if (data.seasonYear && data.seasonYear !== seasonYear) {
+        seasonYear = data.seasonYear;
+        renderMonths(seasonYear);
+      }
       minAdvanceDays = data.minAdvanceDays ?? 3;
       minCheckinIso = addDaysToIso(todayIso, minAdvanceDays);
       currentLeft = defaultLeft();
       root.removeAttribute('data-loading');
-      hintEl.textContent = tpl(i18n.select, { min: minNights });
+      if (data.bookingOpen === false) {
+        bookingClosed = true;
+        root.classList.add('bcal--closed');
+        closedEl.hidden = false;
+        hintEl.hidden = true;
+        // The booking page hides its request form, which has nothing to submit.
+        document.dispatchEvent(new CustomEvent('booking-closed'));
+      } else {
+        hintEl.textContent = tpl(i18n.select, { min: minNights });
+      }
       showPanes();
       paint();
     })
@@ -452,11 +524,39 @@ const grids = SEASON_MONTHS.map(m => ({ ...m, cells: buildMonthGrid(m.year, m.mo
 
 <style>
   .bcal {
+    position: relative;
     background: var(--white);
     border-radius: var(--radius-lg);
     padding: 1.5rem;
     box-shadow: var(--shadow-sm);
   }
+
+  /* Booking switched off: the month grids stay visible but greyed behind a notice. */
+  .bcal--closed .bcal__panes,
+  .bcal--closed .bcal__legend { filter: grayscale(1); opacity: 0.45; pointer-events: none; }
+  .bcal__closed {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+    border-radius: inherit;
+    background: rgba(255, 255, 255, 0.55);
+    backdrop-filter: blur(1.5px);
+  }
+  .bcal__closed[hidden] { display: none; }
+  .bcal__closed-card {
+    max-width: 26rem;
+    text-align: center;
+    background: var(--white);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-md);
+    padding: 1.75rem 1.75rem 1.5rem;
+  }
+  .bcal__closed-icon { color: var(--ocean-blue); margin-bottom: 0.5rem; }
+  .bcal__closed-title { font-size: 1.3rem; margin-bottom: 0.5rem; }
+  .bcal__closed-body { color: var(--text-muted); font-size: 0.92rem; margin-bottom: 1.25rem; }
 
   .bcal[data-loading="1"] .bcal__panes,
   .bcal[data-loading="1"] .bcal__header { opacity: 0.55; pointer-events: none; }
