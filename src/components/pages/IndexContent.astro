@@ -3,14 +3,16 @@ import { Image } from 'astro:assets';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import type { Translations } from '../../i18n/utils';
 import heroCover from '../../assets/gallery/blue-moon-hero.jpg';
-import livingRoom from '../../assets/gallery/livingroom-1.jpg';
-import aptBedroom from '../../assets/gallery/bedroom1-1.jpg';
+import homepage1 from '../../assets/gallery/homepage-1.jpg';
+import homepage2 from '../../assets/gallery/homepage-2.jpg';
 import aptTerrace13 from '../../assets/gallery/terrace-13.jpg';
 import aptKitchen from '../../assets/gallery/kitchen1-2.jpg';
 import aptBathroom from '../../assets/gallery/bathroom1-1.jpg';
-import aptHotTub2 from '../../assets/gallery/hot-tub-2.jpg';
-import aptTerrace12 from '../../assets/gallery/terrace-12.jpg';
-import aptTerrace4 from '../../assets/gallery/terrace-4.jpg';
+import homepage6 from '../../assets/gallery/homepage-6.jpg';
+import homepage7 from '../../assets/gallery/homepage-7.jpg';
+import homepage8 from '../../assets/gallery/homepage-8.jpg';
+import homepage9 from '../../assets/gallery/homepage-9.jpg';
+import homepage10 from '../../assets/gallery/homepage-10.jpg';
 import mandreAerial from '../../assets/gallery/mandre-aerial.jpg';
 
 interface Props {
@@ -69,14 +71,16 @@ const prefix = lang === 'en' ? '' : `/${lang}`;
         <div class="apt-highlight__image">
           <div class="carousel" id="apt-highlight-carousel">
             <div class="carousel__track">
-              <div class="carousel__slide"><Image src={livingRoom} alt="Living room" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
-              <div class="carousel__slide"><Image src={aptBedroom} alt="Bedroom" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={homepage1} alt="Living and dining room opening onto the terrace" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={homepage2} alt="Bedroom" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
               <div class="carousel__slide"><Image src={aptTerrace13} alt="Terrace view" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
               <div class="carousel__slide"><Image src={aptKitchen} alt="Kitchen" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
               <div class="carousel__slide"><Image src={aptBathroom} alt="Bathroom" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
-              <div class="carousel__slide"><Image src={aptHotTub2} alt="Hot tub on terrace" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
-              <div class="carousel__slide"><Image src={aptTerrace12} alt="Terrace" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
-              <div class="carousel__slide"><Image src={aptTerrace4} alt="Terrace" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={homepage6} alt="Hot tub on the terrace at night" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={homepage7} alt="Terrace dining table with sea view" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={homepage8} alt="Living room with sea view" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={homepage9} alt="Second bedroom" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+              <div class="carousel__slide"><Image src={homepage10} alt="Bathroom" widths={[400, 700, 1100]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
             </div>
             <button class="carousel__btn carousel__btn--prev" aria-label="Previous image">
               <svg width="9" height="16" viewBox="0 0 9 16" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M8 1L1 8L8 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -93,6 +97,8 @@ const prefix = lang === 'en' ? '' : `/${lang}`;
               <button class="carousel__dot" aria-label="Slide 6"></button>
               <button class="carousel__dot" aria-label="Slide 7"></button>
               <button class="carousel__dot" aria-label="Slide 8"></button>
+              <button class="carousel__dot" aria-label="Slide 9"></button>
+              <button class="carousel__dot" aria-label="Slide 10"></button>
             </div>
           </div>
           <div class="apt-highlight__badge">92 m²</div>

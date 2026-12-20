@@ -215,7 +215,9 @@
       "buildingOutdoor": "Gebäude & Außenbereich",
       "floorPlan": "Grundriss",
       "inRoomSafe": "Safe in der Wohnung",
-      "mandreLocation": "Mandre — Lage"
+      "mandreLocation": "Mandre — Lage",
+      "bathroom": "Badezimmer",
+      "parking": "Parkplatz"
     }
   },
   "pricelist": {

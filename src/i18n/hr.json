@@ -215,7 +215,9 @@
       "buildingOutdoor": "Zgrada i okoliš",
       "floorPlan": "Tlocrt",
       "inRoomSafe": "Sef u apartmanu",
-      "mandreLocation": "Mandre — lokacija"
+      "mandreLocation": "Mandre — lokacija",
+      "bathroom": "Kupaona",
+      "parking": "Parkiralište"
     }
   },
   "pricelist": {

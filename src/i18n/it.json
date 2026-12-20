@@ -215,7 +215,9 @@
       "buildingOutdoor": "Edificio ed esterni",
       "floorPlan": "Planimetria",
       "inRoomSafe": "Cassaforte in appartamento",
-      "mandreLocation": "Mandre — posizione"
+      "mandreLocation": "Mandre — posizione",
+      "bathroom": "Bagno",
+      "parking": "Parcheggio"
     }
   },
   "pricelist": {

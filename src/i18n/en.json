@@ -215,7 +215,9 @@
       "buildingOutdoor": "Building & Outdoor",
       "floorPlan": "Floor Plan",
       "inRoomSafe": "In-room Safe",
-      "mandreLocation": "Mandre — Location"
+      "mandreLocation": "Mandre — Location",
+      "bathroom": "Bathroom",
+      "parking": "Parking"
     }
   },
   "pricelist": {

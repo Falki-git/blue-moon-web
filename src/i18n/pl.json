@@ -215,7 +215,9 @@
       "buildingOutdoor": "Budynek i otoczenie",
       "floorPlan": "Rzut mieszkania",
       "inRoomSafe": "Sejf w apartamencie",
-      "mandreLocation": "Mandre — lokalizacja"
+      "mandreLocation": "Mandre — lokalizacja",
+      "bathroom": "Łazienka",
+      "parking": "Parking"
     }
   },
   "pricelist": {

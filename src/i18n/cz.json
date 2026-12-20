@@ -215,7 +215,9 @@
       "buildingOutdoor": "Budova a okolí",
       "floorPlan": "Půdorys",
       "inRoomSafe": "Trezor v apartmánu",
-      "mandreLocation": "Mandre — poloha"
+      "mandreLocation": "Mandre — poloha",
+      "bathroom": "Koupelna",
+      "parking": "Parkování"
     }
   },
   "pricelist": {

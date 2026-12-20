@@ -215,7 +215,9 @@
       "buildingOutdoor": "Stavba in okolica",
       "floorPlan": "Tloris",
       "inRoomSafe": "Sef v apartmaju",
-      "mandreLocation": "Mandre — lokacija"
+      "mandreLocation": "Mandre — lokacija",
+      "bathroom": "Kopalnica",
+      "parking": "Parkirišče"
     }
   },
   "pricelist": {
