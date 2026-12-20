@@ -81,14 +81,14 @@ import '../../styles/global.css';
           <div id="pastList"></div>
         </details>
 
-        <section class="adm-section">
-          <div class="adm-section__head">
+        <details class="adm-section adm-collapse" id="otherBlock">
+          <summary class="adm-section__head">
             <h2>Other reservations</h2>
             <span class="adm-count" id="otherCount">0</span>
-          </div>
+          </summary>
           <p class="adm-section__hint">Declined and cancelled reservations are kept for audit but no longer hold any dates.</p>
           <div id="otherList"></div>
-        </section>
+        </details>
 
       </div><!-- /panel-booking -->
 
@@ -1074,6 +1074,8 @@ import '../../styles/global.css';
      * in the DOM. All start collapsed.
      */
     const openSeasons = new Set<number>();
+    /** The same, for the season blocks under Other reservations. Also all start collapsed. */
+    const openOtherSeasons = new Set<number>();
 
     const COUNTRIES = ['Croatia','Czechia','Germany','Italy','Poland','Slovakia','Slovenia','Switzerland','United Kingdom','Other'];
 
@@ -1510,24 +1512,30 @@ import '../../styles/global.css';
         <button class="adm-btn adm-btn--cancel" onclick="__decide('${r.id}','cancel')">Delete reservation</button>
       `;
 
-    /** One collapsible block per past season, newest first. */
-    function pastSeasonBlocks(past: Reservation[]): string {
-      if (past.length === 0) return '<p class="adm-empty">None.</p>';
+    /**
+     * One collapsible block per season, newest first. `open` holds the seasons whose block
+     * is expanded; each list keeps its own, so opening a season under Past reservations
+     * does not open the same season under Other reservations.
+     */
+    function seasonBlocks(
+      reservations: Reservation[], actions: (r: Reservation) => string, open: Set<number>,
+    ): string {
+      if (reservations.length === 0) return '<p class="adm-empty">None.</p>';
       const bySeason = new Map<number, Reservation[]>();
-      for (const r of past) {
+      for (const r of reservations) {
         const season = seasonOf(r.check_in);
         bySeason.set(season, [...(bySeason.get(season) ?? []), r]);
       }
       return [...bySeason.keys()].sort((a, b) => b - a).map(season => {
         const list = bySeason.get(season)!;
         return `
-          <details class="adm-season" data-season="${season}"${openSeasons.has(season) ? ' open' : ''}>
+          <details class="adm-season" data-season="${season}"${open.has(season) ? ' open' : ''}>
             <summary>
               <span class="adm-season__title">Season ${season}</span>
               <span class="adm-season__range">${fmtSeasonRange(season)}</span>
               <span class="adm-count">${list.length}</span>
             </summary>
-            <div class="adm-season__body">${tableRows(list, confirmedActions)}</div>
+            <div class="adm-season__body">${tableRows(list, actions)}</div>
           </details>`;
       }).join('');
     }
@@ -1552,18 +1560,20 @@ import '../../styles/global.css';
         <button class="adm-btn adm-btn--decline" onclick="__decide('${r.id}','decline')">Decline</button>
       `);
       document.getElementById('confirmedList')!.innerHTML = tableRows(confirmed, confirmedActions);
-      document.getElementById('pastList')!.innerHTML = pastSeasonBlocks(past);
-      document.getElementById('otherList')!.innerHTML = tableRows(other, () => '');
+      document.getElementById('pastList')!.innerHTML = seasonBlocks(past, confirmedActions, openSeasons);
+      document.getElementById('otherList')!.innerHTML = seasonBlocks(other, () => '', openOtherSeasons);
     }
 
     // `toggle` does not bubble, so listen in the capture phase to catch it on the season
     // blocks, which are redrawn and so cannot carry their own listeners.
-    document.getElementById('pastList')!.addEventListener('toggle', e => {
-      const el = e.target as HTMLElement;
-      if (!(el instanceof HTMLDetailsElement) || !el.dataset.season) return;
-      const season = Number(el.dataset.season);
-      if (el.open) openSeasons.add(season); else openSeasons.delete(season);
-    }, true);
+    for (const [listId, open] of [['pastList', openSeasons], ['otherList', openOtherSeasons]] as const) {
+      document.getElementById(listId)!.addEventListener('toggle', e => {
+        const el = e.target as HTMLElement;
+        if (!(el instanceof HTMLDetailsElement) || !el.dataset.season) return;
+        const season = Number(el.dataset.season);
+        if (el.open) open.add(season); else open.delete(season);
+      }, true);
+    }
 
     // Manual blocks can only cover the dates guests could otherwise book online, which
     // the server checks too: the current season's booking window.
@@ -1579,7 +1589,13 @@ import '../../styles/global.css';
     /** Expands the blocks a reservation sits in, so a jump to it lands on a visible row. */
     function revealReservation(id: string) {
       const r = currentReservations.find(x => x.id === id);
-      if (!r || !isPastSeason(r)) return;
+      if (!r) return;
+      if (r.status === 'declined' || r.status === 'cancelled') {
+        (document.getElementById('otherBlock') as HTMLDetailsElement).open = true;
+        openOtherSeasons.add(seasonOf(r.check_in));
+        return;
+      }
+      if (!isPastSeason(r)) return;
       (document.getElementById('pastBlock') as HTMLDetailsElement).open = true;
       openSeasons.add(seasonOf(r.check_in));
     }
