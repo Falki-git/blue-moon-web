@@ -66,10 +66,20 @@ import '../../styles/global.css';
         <section class="adm-section">
           <div class="adm-section__head">
             <h2>Confirmed reservations</h2>
+            <span class="adm-season-tag" id="confirmedSeason"></span>
             <span class="adm-count" id="confirmedCount">0</span>
           </div>
           <div id="confirmedList"></div>
         </section>
+
+        <details class="adm-section adm-collapse" id="pastBlock">
+          <summary class="adm-section__head">
+            <h2>Past reservations</h2>
+            <span class="adm-count" id="pastCount">0</span>
+          </summary>
+          <p class="adm-section__hint">Confirmed reservations from earlier seasons. A season runs from 1 November to 31 October and is named after the summer it leads up to.</p>
+          <div id="pastList"></div>
+        </details>
 
         <section class="adm-section">
           <div class="adm-section__head">
@@ -94,11 +104,11 @@ import '../../styles/global.css';
             <div class="adm-form-row">
               <div class="form-group">
                 <label for="blockFrom">From</label>
-                <input type="date" id="blockFrom" name="from" required min="2026-06-01" max="2026-09-30" />
+                <input type="date" id="blockFrom" name="from" required />
               </div>
               <div class="form-group">
                 <label for="blockTo">To</label>
-                <input type="date" id="blockTo" name="to" required min="2026-06-01" max="2026-09-30" />
+                <input type="date" id="blockTo" name="to" required />
               </div>
               <div class="form-group" style="flex:1;">
                 <label for="blockNote">Note (optional)</label>
@@ -435,6 +445,61 @@ import '../../styles/global.css';
       padding: 0.15rem 0.6rem;
       border-radius: 999px;
     }
+
+    .adm-season-tag {
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: var(--text-muted);
+    }
+
+    /* Collapsible blocks: the Past reservations section and each season inside it. */
+    .adm-collapse > summary,
+    .adm-season > summary {
+      list-style: none;
+      cursor: pointer;
+      user-select: none;
+    }
+    .adm-collapse > summary::-webkit-details-marker,
+    .adm-season > summary::-webkit-details-marker { display: none; }
+    .adm-collapse > summary::before,
+    .adm-season > summary::before {
+      content: '';
+      flex: 0 0 auto;
+      width: 0.45rem;
+      height: 0.45rem;
+      border-right: 2px solid var(--ocean-blue);
+      border-bottom: 2px solid var(--ocean-blue);
+      transform: rotate(-45deg);
+      transition: transform 0.15s;
+      margin-right: 0.15rem;
+    }
+    .adm-collapse[open] > summary::before,
+    .adm-season[open] > summary::before { transform: rotate(45deg); }
+    .adm-collapse:not([open]) > summary { margin-bottom: 0; }
+    .adm-collapse > summary:hover h2 { color: var(--ocean-blue); }
+
+    .adm-season {
+      border: 1px solid rgba(74,159,212,0.18);
+      border-radius: var(--radius);
+      margin-bottom: 0.75rem;
+    }
+    .adm-season:last-child { margin-bottom: 0; }
+    .adm-season > summary {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.75rem 1rem;
+    }
+    .adm-season[open] > summary { border-bottom: 1px solid rgba(74,159,212,0.12); }
+    .adm-season > summary:hover .adm-season__title { color: var(--ocean-blue); }
+    .adm-season__title {
+      font-family: 'Playfair Display', serif;
+      font-weight: 700;
+      font-size: 1.05rem;
+      color: var(--text-dark);
+    }
+    .adm-season__range { color: var(--text-muted); font-size: 0.8rem; }
+    .adm-season__body { padding: 0.5rem 1rem 0.75rem; }
 
     .adm-empty {
       color: var(--text-muted);
@@ -802,6 +867,8 @@ import '../../styles/global.css';
   </style>
 
   <script>
+    import { seasonOf, currentSeason, seasonRange, bookingWindow } from '../../worker/season';
+
     type BookingSettings = { minAdvanceDays: number; keyLockerCode: string };
     type Reservation = {
       id: string;
@@ -859,6 +926,12 @@ import '../../styles/global.css';
     let currentGuests: CleaningGuest[] = [];
     let editingDocId: string | null = null;
     let currentDocs: DocItem[] = [];
+    /**
+     * Past seasons whose block is expanded. The season blocks are redrawn on every render
+     * (opening an Edit form, every refresh), so their open state is kept here rather than
+     * in the DOM. All start collapsed.
+     */
+    const openSeasons = new Set<number>();
 
     const COUNTRIES = ['Croatia','Czechia','Germany','Italy','Poland','Slovakia','Slovenia','Switzerland','United Kingdom','Other'];
 
@@ -1268,23 +1341,22 @@ import '../../styles/global.css';
       if (editingReservationId) calcResRanges(`re-${editingReservationId}-ranges`);
     }
 
-    function renderReservationTables() {
-      const pending   = currentReservations.filter(r => r.status === 'pending');
-      const confirmed = currentReservations.filter(r => r.status === 'confirmed');
-      const other     = currentReservations.filter(r => r.status === 'declined' || r.status === 'cancelled');
+    /**
+     * True for a confirmed reservation from a season that has ended. These move out of
+     * Confirmed reservations into Past reservations. A stay belongs to the season its
+     * check-in falls in; reservations for a later season than the current one, should
+     * any exist, stay under Confirmed.
+     */
+    const isPastSeason = (r: Reservation) => r.status === 'confirmed' && seasonOf(r.check_in) < currentSeason();
 
-      document.getElementById('pendingCount')!.textContent   = String(pending.length);
-      document.getElementById('confirmedCount')!.textContent = String(confirmed.length);
-      document.getElementById('otherCount')!.textContent     = String(other.length);
+    /** "1 Nov 2025 – 31 Oct 2026" */
+    const fmtSeasonRange = (season: number) => {
+      const { start, end } = seasonRange(season);
+      return `${fmtDate(start)} – ${fmtDate(end)}`;
+    };
 
-      tabPendingBadge.textContent = String(pending.length);
-      tabPendingBadge.hidden = pending.length === 0;
-
-      document.getElementById('pendingList')!.innerHTML = tableRows(pending, r => `
-        <button class="adm-btn adm-btn--approve" onclick="__decide('${r.id}','approve')">Approve</button>
-        <button class="adm-btn adm-btn--decline" onclick="__decide('${r.id}','decline')">Decline</button>
-      `);
-      document.getElementById('confirmedList')!.innerHTML = tableRows(confirmed, r => `
+    /** Actions on a confirmed reservation, in either the current season or a past one. */
+    const confirmedActions = (r: Reservation) => `
         ${guestEmailButton(r.received_email_sent_at, 'booking<br>received mail', `__sendBookingReceived('${r.id}','${escAttrArg(r.email)}')`)}
         ${guestEmailButton(r.approved_email_sent_at, 'booking<br>approved mail', `__sendBookingApproved('${r.id}','${escAttrArg(r.email)}')`)}
         ${guestEmailButton(r.no_deposit_approved_email_sent_at, 'no-deposit<br>booking approved mail', `__sendBookingApprovedNoDeposit('${r.id}','${escAttrArg(r.email)}')`)}
@@ -1294,8 +1366,80 @@ import '../../styles/global.css';
         ${guestEmailButton(r.evisitor_email_sent_at, 'eVisitor<br>mail', `__sendEvisitorRequest('${r.id}','${escAttrArg(r.email)}')`, dueIn(r.check_in, EVISITOR_DUE_DAYS))}
         ${guestEmailButton(r.goodbye_email_sent_at, 'goodbye<br>mail', `__sendGoodbyeMail('${r.id}','${escAttrArg(r.email)}')`, dueIn(r.check_out, GOODBYE_DUE_DAYS), 'leaving')}
         <button class="adm-btn adm-btn--cancel" onclick="__decide('${r.id}','cancel')">Delete reservation</button>
+      `;
+
+    /** One collapsible block per past season, newest first. */
+    function pastSeasonBlocks(past: Reservation[]): string {
+      if (past.length === 0) return '<p class="adm-empty">None.</p>';
+      const bySeason = new Map<number, Reservation[]>();
+      for (const r of past) {
+        const season = seasonOf(r.check_in);
+        bySeason.set(season, [...(bySeason.get(season) ?? []), r]);
+      }
+      return [...bySeason.keys()].sort((a, b) => b - a).map(season => {
+        const list = bySeason.get(season)!;
+        return `
+          <details class="adm-season" data-season="${season}"${openSeasons.has(season) ? ' open' : ''}>
+            <summary>
+              <span class="adm-season__title">Season ${season}</span>
+              <span class="adm-season__range">${fmtSeasonRange(season)}</span>
+              <span class="adm-count">${list.length}</span>
+            </summary>
+            <div class="adm-season__body">${tableRows(list, confirmedActions)}</div>
+          </details>`;
+      }).join('');
+    }
+
+    function renderReservationTables() {
+      const pending   = currentReservations.filter(r => r.status === 'pending');
+      const confirmed = currentReservations.filter(r => r.status === 'confirmed' && !isPastSeason(r));
+      const past      = currentReservations.filter(isPastSeason);
+      const other     = currentReservations.filter(r => r.status === 'declined' || r.status === 'cancelled');
+
+      document.getElementById('pendingCount')!.textContent   = String(pending.length);
+      document.getElementById('confirmedCount')!.textContent = String(confirmed.length);
+      document.getElementById('confirmedSeason')!.textContent = `Season ${currentSeason()}`;
+      document.getElementById('pastCount')!.textContent      = String(past.length);
+      document.getElementById('otherCount')!.textContent     = String(other.length);
+
+      tabPendingBadge.textContent = String(pending.length);
+      tabPendingBadge.hidden = pending.length === 0;
+
+      document.getElementById('pendingList')!.innerHTML = tableRows(pending, r => `
+        <button class="adm-btn adm-btn--approve" onclick="__decide('${r.id}','approve')">Approve</button>
+        <button class="adm-btn adm-btn--decline" onclick="__decide('${r.id}','decline')">Decline</button>
       `);
+      document.getElementById('confirmedList')!.innerHTML = tableRows(confirmed, confirmedActions);
+      document.getElementById('pastList')!.innerHTML = pastSeasonBlocks(past);
       document.getElementById('otherList')!.innerHTML = tableRows(other, () => '');
+    }
+
+    // `toggle` does not bubble, so listen in the capture phase to catch it on the season
+    // blocks, which are redrawn and so cannot carry their own listeners.
+    document.getElementById('pastList')!.addEventListener('toggle', e => {
+      const el = e.target as HTMLElement;
+      if (!(el instanceof HTMLDetailsElement) || !el.dataset.season) return;
+      const season = Number(el.dataset.season);
+      if (el.open) openSeasons.add(season); else openSeasons.delete(season);
+    }, true);
+
+    // Manual blocks can only cover the dates guests could otherwise book online, which
+    // the server checks too: the current season's booking window.
+    {
+      const { start, end } = bookingWindow(currentSeason());
+      for (const id of ['blockFrom', 'blockTo']) {
+        const input = document.getElementById(id) as HTMLInputElement;
+        input.min = start;
+        input.max = end;
+      }
+    }
+
+    /** Expands the blocks a reservation sits in, so a jump to it lands on a visible row. */
+    function revealReservation(id: string) {
+      const r = currentReservations.find(x => x.id === id);
+      if (!r || !isPastSeason(r)) return;
+      (document.getElementById('pastBlock') as HTMLDetailsElement).open = true;
+      openSeasons.add(seasonOf(r.check_in));
     }
 
     async function decide(id: string, action: 'approve' | 'decline' | 'cancel') {
@@ -1914,6 +2058,7 @@ import '../../styles/global.css';
     function gotoReservation(id: string) {
       switchTab('booking');
       editingReservationId = id;
+      revealReservation(id);
       renderReservationLists();
       document.getElementById(`res-row-${id}`)?.scrollIntoView({ block: 'center' });
     }

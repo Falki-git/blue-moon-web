@@ -1,4 +1,5 @@
-export const SEASON_2026 = { start: '2026-06-01', end: '2026-09-30' };
+import { bookingWindow, currentSeason, type DateRange } from './season';
+
 export const MIN_NIGHTS  = 5;
 export const MAX_GUESTS  = 6;
 export const DEPOSIT_PCT = 30;
@@ -84,6 +85,26 @@ export function depositEur(totalEur: number): number {
   return Math.round(totalEur * (DEPOSIT_PCT / 100));
 }
 
-export function isInSeason(iso: string): boolean {
-  return iso >= SEASON_2026.start && iso <= SEASON_2026.end;
+/**
+ * The dates guests can book online right now: the current season's booking window.
+ * Worked out per call rather than once at load, because an isolate can outlive the
+ * 1 November season change.
+ */
+export function currentBookingWindow(now: Date = new Date()): DateRange & { season: number } {
+  const season = currentSeason(now);
+  return { season, ...bookingWindow(season) };
+}
+
+export function isInSeason(iso: string, now: Date = new Date()): boolean {
+  const w = currentBookingWindow(now);
+  return iso >= w.start && iso <= w.end;
+}
+
+/** "1 Jun – 30 Sep 2027", for error messages. */
+export function fmtWindow(w: DateRange): string {
+  const fmt = (iso: string) => {
+    const [, m, d] = iso.split('-').map(Number);
+    return `${d} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m - 1]}`;
+  };
+  return `${fmt(w.start)} – ${fmt(w.end)} ${w.end.slice(0, 4)}`;
 }

@@ -16,7 +16,7 @@ import {
   listCrewDocs, getCrewDoc, insertCrewDoc, updateCrewDoc, deleteCrewDoc,
   type ReservationStatus, type GuestStayRange, type UpdateReservationInput,
 } from './db';
-import { isInSeason, SEASON_MONTHS, computeTotal, loadPricing } from './pricing';
+import { isInSeason, currentBookingWindow, fmtWindow, SEASON_MONTHS, computeTotal, loadPricing } from './pricing';
 import {
   sendEmail, buildGuestBookingApproved, buildGuestDepositReceived, buildGuestInvoiceEmail,
   buildGuestWelcome, buildGuestEvisitorRequest, buildGuestBookingPending,
@@ -690,7 +690,9 @@ export async function handleAdmin(request: Request, env: Env, ctx: ExecutionCont
     const to   = String(body.to   ?? '').trim();
     const note = String(body.note ?? '').trim();
     if (!from || !to) return err(400, 'from and to are required');
-    if (!isInSeason(from) || !isInSeason(to)) return err(400, 'Dates must be within the season');
+    if (!isInSeason(from) || !isInSeason(to)) {
+      return err(400, `Dates must be within the season (${fmtWindow(currentBookingWindow())})`);
+    }
     if (to < from) return err(400, 'to must be on or after from');
     const id = crypto.randomUUID();
     await insertManualBlock(env.DB, { id, from_date: from, to_date: to, note: note || null });

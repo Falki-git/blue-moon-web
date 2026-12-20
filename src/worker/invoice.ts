@@ -4,6 +4,7 @@ import regularFontBytes from './assets/DejaVuSans.ttf';
 import boldFontBytes from './assets/DejaVuSans-Bold.ttf';
 import logoBytes from '../../public/images/logo-email.png';
 import type { CleaningGuestWithRanges } from './db';
+import { todayIso } from './season';
 
 // ── Owner / property constants (invoice header) ────────────────────────────────
 const OWNER = {
@@ -275,7 +276,7 @@ export async function buildInvoicePdf(
   })));
 
   page.drawRectangle({ x: 0, y: 0, width: PAGE_W, height: 22, color: NAVY_DARK });
-  textCenter('© 2026 Blue Moon Apartment  •  bluemoonmandre.eu', 8, 8, font, SKY);
+  textCenter(`© ${todayIso().slice(0, 4)} Blue Moon Apartment  •  bluemoonmandre.eu`, 8, 8, font, SKY);
 
   if (annots.length > 0) {
     page.node.set(PDFName.of('Annots'), doc.context.obj(annots));
