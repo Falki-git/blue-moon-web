@@ -6,7 +6,10 @@ import {
 import {
   insertReservation, listOccupiedDates, rangeOverlapsOccupied,
   getReservation, updateReservationStatus, getSetting, markGuestEmailSent, isBookingOpen,
+  getPromoCodeByCode, type PromoCodeRow,
 } from './db';
+import { applyPromo, isPromoExpired, isValidPromoCode, normalizePromoCode, promoPricesOf } from './promo';
+import { todayIso } from './season';
 import { signDecisionToken, verifyDecisionToken } from './auth';
 import { createGuestFromReservation, detachGuestForReservation } from './guestSync';
 import { rangesFromPriceTotal } from './ranges';
@@ -19,6 +22,48 @@ const EMAIL_RE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 
 function err(status: number, error: string): Response {
   return Response.json({ ok: false, error }, { status });
+}
+
+type PromoLookup = { promo: PromoCodeRow } | { reason: 'promo_invalid' | 'promo_expired' };
+
+/**
+ * A code as a guest typed it, checked the way the public booking page checks it: it must
+ * exist, be active and not have expired. Case is ignored.
+ */
+async function lookupGuestPromo(db: D1Database, raw: string): Promise<PromoLookup> {
+  const code = normalizePromoCode(raw);
+  if (!isValidPromoCode(code)) return { reason: 'promo_invalid' };
+  const promo = await getPromoCodeByCode(db, code);
+  // A code switched off by hand reads to the guest exactly like one that never existed.
+  if (!promo || !promo.active) return { reason: 'promo_invalid' };
+  if (isPromoExpired(promo.expires_on, todayIso())) return { reason: 'promo_expired' };
+  return { promo };
+}
+
+const PROMO_ERRORS = {
+  promo_invalid: 'That promo code is not valid.',
+  promo_expired: 'That promo code has expired.',
+} as const;
+
+/** A refused code, with a `reason` the booking page turns into the guest's language. */
+function promoErr(reason: keyof typeof PROMO_ERRORS): Response {
+  return Response.json({ ok: false, reason, error: PROMO_ERRORS[reason] }, { status: 400 });
+}
+
+/**
+ * Checks a promo code for the booking page and returns the season's pricing with it
+ * applied, in the same shape /api/availability gives, so the calendar can swap one for
+ * the other. The full prices stay as they are; only what is charged changes.
+ */
+export async function handlePromoCheck(request: Request, env: Env): Promise<Response> {
+  const raw = new URL(request.url).searchParams.get('code') ?? '';
+  const found = await lookupGuestPromo(env.DB, raw);
+  if ('reason' in found) return promoErr(found.reason);
+
+  const pricing = applyPromo(await loadPricing(env.DB), promoPricesOf(found.promo));
+  const pricingByMonth: Record<number, { full: number; discount: number }> = {};
+  for (const m of SEASON_MONTHS) pricingByMonth[m] = { full: pricing[m]?.full ?? 0, discount: pricing[m]?.discount ?? 0 };
+  return Response.json({ ok: true, code: found.promo.code, pricing: pricingByMonth });
 }
 
 function diffNights(checkIn: string, checkOut: string): number {
@@ -87,6 +132,7 @@ export async function handleBooking(request: Request, env: Env, ctx: ExecutionCo
   const adults   = Number(body.adults);
   const children = Number(body.children ?? 0);
   const tsToken  = String(body['cf-turnstile-response'] ?? '');
+  const promoRaw = String(body.promoCode ?? '').trim();
 
   if (!fullName)                           return err(400, 'Full name is required');
   if (!email || !EMAIL_RE.test(email))     return err(400, 'Valid email is required');
@@ -131,7 +177,17 @@ export async function handleBooking(request: Request, env: Env, ctx: ExecutionCo
   const tsData = await tsRes.json() as { success: boolean };
   if (!tsData.success) return err(400, 'Security check failed. Please try again.');
 
-  const pricing = await loadPricing(env.DB);
+  // Checked again here rather than trusting the page: the code may have expired or been
+  // deleted since the guest applied it.
+  let promo: PromoCodeRow | null = null;
+  if (promoRaw) {
+    const found = await lookupGuestPromo(env.DB, promoRaw);
+    if ('reason' in found) return promoErr(found.reason);
+    promo = found.promo;
+  }
+
+  const sitePricing = await loadPricing(env.DB);
+  const pricing = promo ? applyPromo(sitePricing, promoPricesOf(promo)) : sitePricing;
   const total = computeTotal(checkin, checkout, pricing);
   if (total.nights !== nights) return err(400, 'Inconsistent dates');
 
@@ -154,6 +210,7 @@ export async function handleBooking(request: Request, env: Env, ctx: ExecutionCo
     discount_pct: total.discountPct,
     pricing_snapshot: JSON.stringify(rangesFromPriceTotal(total, checkin)),
     message: message || null,
+    promo_code: promo?.code ?? null,
     decision_token: decisionToken,
   });
 

@@ -1,5 +1,5 @@
 import { handleContact } from './contact';
-import { handleAvailability, handleBooking, handleDecision } from './booking';
+import { handleAvailability, handleBooking, handleDecision, handlePromoCheck } from './booking';
 import { handleAdmin } from './admin';
 import { handleCrew } from './crew';
 
@@ -22,6 +22,7 @@ export default {
     if (url.pathname === '/api/contact'        && request.method === 'POST') return handleContact(request, env, ctx);
     if (url.pathname === '/api/availability'   && request.method === 'GET')  return handleAvailability(request, env);
     if (url.pathname === '/api/booking'        && request.method === 'POST') return handleBooking(request, env, ctx);
+    if (url.pathname === '/api/promo'          && request.method === 'GET')  return handlePromoCheck(request, env);
     if (url.pathname === '/api/booking/decide'  && request.method === 'GET') return handleDecision(request, env, ctx);
     if (url.pathname === '/api/booking/resolve' && request.method === 'GET') return handleDecision(request, env, ctx);
     if (url.pathname.startsWith('/api/admin/')) return handleAdmin(request, env, ctx);
