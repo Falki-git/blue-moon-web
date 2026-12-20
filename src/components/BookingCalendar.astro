@@ -175,6 +175,12 @@ const grids = SEASON_MONTHS.map(m => ({ ...m, cells: buildMonthGrid(m.year, m.mo
   let pendingCheckoutOnly = new Set<string>();
   let pendingCheckinOnly = new Set<string>();
   let pricing: Record<number, { full: number; discount: number }> = {};
+  /**
+   * The season's pricing with a promo code applied, set by the booking page once a guest
+   * applies one and cleared when they remove it. Kept apart from `pricing` so the
+   * availability fetch landing late cannot overwrite it.
+   */
+  let promoPricing: Record<number, { full: number; discount: number }> | null = null;
   let minNights = 5;
   let seasonStart = `${seasonYear}-06-01`;
   let seasonEnd   = `${seasonYear}-09-30`;
@@ -359,9 +365,10 @@ const grids = SEASON_MONTHS.map(m => ({ ...m, cells: buildMonthGrid(m.year, m.mo
     const breakdown: { date: string; fullEur: number; eur: number }[] = [];
     let total = 0;
     let fullTotal = 0;
+    const activePricing = promoPricing ?? pricing;
     for (const d of eachDay(checkIn, checkOut)) {
       const month = Number(d.split('-')[1]);
-      const rates = pricing[month] ?? { full: 0, discount: 0 };
+      const rates = activePricing[month] ?? { full: 0, discount: 0 };
       breakdown.push({ date: d, fullEur: rates.full, eur: rates.discount });
       total += rates.discount;
       fullTotal += rates.full;
@@ -378,6 +385,12 @@ const grids = SEASON_MONTHS.map(m => ({ ...m, cells: buildMonthGrid(m.year, m.mo
       },
     }));
   }
+
+  // The booking page applies or removes a promo code: re-price the selected stay.
+  document.addEventListener('booking-pricing-override', (e) => {
+    promoPricing = (e as CustomEvent).detail as typeof promoPricing;
+    emit();
+  });
 
   function handleClick(iso: string) {
     if (bookingClosed) return;

@@ -44,6 +44,10 @@ const contactHref = (lang === 'en' ? '' : '/' + lang) + '/contact';
     data-max-guests={MAX_GUESTS}
     data-error-select-dates={b.errorSelectDates}
     data-no-countries={b.countrySearchPlaceholder}
+    data-promo-applied={b.promoApplied}
+    data-promo-invalid={b.promoInvalid}
+    data-promo-expired={b.promoExpired}
+    data-promo-error={b.promoError}
   ></div>
 
   <!-- ═══ PRICING STRIP ═══ -->
@@ -121,6 +125,21 @@ const contactHref = (lang === 'en' ? '' : '/' + lang) + '/contact';
                 <ul id="bkSumBreakdown"></ul>
               </details>
 
+              <!-- Promo code: re-prices the stay at the code's rates, full price still shown. -->
+              <div class="bk-promo" id="bkPromo">
+                <div class="bk-promo__entry" id="bkPromoEntry">
+                  <input type="text" id="bkPromoInput" class="bk-promo__input" maxlength="12" aria-label={b.promoLabel}
+                         autocomplete="off" autocapitalize="characters" spellcheck="false"
+                         placeholder={b.promoPlaceholder} />
+                  <button type="button" class="bk-promo__apply" id="bkPromoApply">{b.promoApply}</button>
+                </div>
+                <div class="bk-promo__applied" id="bkPromoApplied" hidden>
+                  <span id="bkPromoAppliedText"></span>
+                  <button type="button" class="bk-promo__remove" id="bkPromoRemove">{b.promoRemove}</button>
+                </div>
+                <p class="bk-promo__error" id="bkPromoError" aria-live="polite" hidden></p>
+              </div>
+
               <div class="bk-sum__totals">
                 <div class="bk-sum__row"><span>{b.rowTotal}</span><strong id="bkSumTotal">—</strong></div>
                 <div class="bk-sum__row"><span>{b.rowDeposit}</span><strong id="bkSumDeposit">—</strong></div>
@@ -160,6 +179,7 @@ const contactHref = (lang === 'en' ? '' : '/' + lang) + '/contact';
 
             <input type="hidden" id="bkCheckin" name="checkin" />
             <input type="hidden" id="bkCheckout" name="checkout" />
+            <input type="hidden" id="bkPromoCode" name="promoCode" />
 
             <div class="form-row">
               <div class="form-group">
@@ -501,6 +521,74 @@ const contactHref = (lang === 'en' ? '' : '/' + lang) + '/contact';
 
   .bk-sum__cta { width: 100%; justify-content: center; }
 
+  /* Promo code — deliberately quiet: a small optional extra, not a step of the booking. */
+  .bk-promo {
+    margin-bottom: 1rem;
+    font-size: 0.78rem;
+  }
+  .bk-promo__entry {
+    display: flex;
+    gap: 0.4rem;
+  }
+  .bk-promo__input {
+    flex: 1;
+    min-width: 0;
+    height: 2rem;
+    padding: 0 0.6rem;
+    border: 1px solid rgba(74,159,212,0.25);
+    border-radius: 8px;
+    font: inherit;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-dark);
+    background: var(--white);
+  }
+  .bk-promo__input::placeholder {
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 600;
+    color: var(--text-light);
+  }
+  .bk-promo__input:focus { outline: none; border-color: var(--sky-blue); }
+  .bk-promo__apply {
+    height: 2rem;
+    background: var(--soft-sky);
+    color: var(--ocean-blue);
+    border: 1px solid rgba(74,159,212,0.25);
+    border-radius: 8px;
+    padding: 0 0.75rem;
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .bk-promo__apply:hover { background: #d6eef9; }
+  .bk-promo__apply:disabled { opacity: 0.6; cursor: default; }
+  .bk-promo__applied {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    background: var(--soft-sky);
+    color: var(--ocean-blue);
+    font-weight: 700;
+    padding: 0.35rem 0.6rem;
+    border-radius: 8px;
+  }
+  .bk-promo__remove {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.74rem;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .bk-promo__error { color: #c0392b; font-size: 0.74rem; margin-top: 0.3rem; }
+  /* Both rows set display:flex, which would otherwise beat the hidden attribute. */
+  .bk-promo__entry[hidden],
+  .bk-promo__applied[hidden] { display: none; }
+
   /* Form */
   .bk-form-wrap { max-width: 760px; margin: 0 auto; }
   .bk-form-card {
@@ -693,6 +781,12 @@ const contactHref = (lang === 'en' ? '' : '/' + lang) + '/contact';
   const errorChildrenAges     = i18nEl.getAttribute('data-error-children-ages')!;
   const maxGuests             = parseInt(i18nEl.getAttribute('data-max-guests') ?? '6', 10);
   const errorSelectDates      = i18nEl.getAttribute('data-error-select-dates')!;
+  const promoAppliedTpl       = i18nEl.getAttribute('data-promo-applied')!;
+  const promoMessages: Record<string, string> = {
+    promo_invalid: i18nEl.getAttribute('data-promo-invalid')!,
+    promo_expired: i18nEl.getAttribute('data-promo-expired')!,
+  };
+  const promoErrorGeneric     = i18nEl.getAttribute('data-promo-error')!;
 
   const empty   = document.getElementById('bkSumEmpty')!;
   const filled  = document.getElementById('bkSumFilled')!;
@@ -765,26 +859,96 @@ const contactHref = (lang === 'en' ? '' : '/' + lang) + '/contact';
     submitBtn.disabled = false;
   });
 
+  type MonthPricing = Record<string, { full: number; discount: number }>;
+
+  /** Writes per-month rates into the price strip. Called again when a promo code changes them. */
+  function renderPriceStrip(pricing: MonthPricing) {
+    document.querySelectorAll<HTMLElement>('[data-rate-month]').forEach(el => {
+      const m = el.getAttribute('data-rate-month')!;
+      const p = pricing[m];
+      if (!p) return;
+      const { full, discount } = p;
+      el.closest('.bk-price-card')?.querySelector('.price-disc-badge')?.remove();
+      if (discount < full) {
+        const pct = Math.round((1 - discount / full) * 100);
+        el.closest('.bk-price-card')?.insertAdjacentHTML('afterbegin', `<span class="price-badge price-disc-badge">-${pct}%</span>`);
+        el.innerHTML = `<span class="price-was">€${full}</span><span class="bk-price-card__currency">€</span>${discount}`;
+      } else {
+        el.innerHTML = `<span class="bk-price-card__currency">€</span>${discount}`;
+      }
+    });
+  }
+
+  /** The website's own pricing, kept so removing a promo code can put the strip back. */
+  let sitePricing: MonthPricing | null = null;
+
   // Update price strip from /api/availability
   fetch('/api/availability')
-    .then(r => r.json() as Promise<{ ok: boolean; pricing: Record<string, { full: number; discount: number }> }>)
+    .then(r => r.json() as Promise<{ ok: boolean; pricing: MonthPricing }>)
     .then(data => {
       if (!data.ok) return;
-      document.querySelectorAll<HTMLElement>('[data-rate-month]').forEach(el => {
-        const m = el.getAttribute('data-rate-month')!;
-        const p = data.pricing[m];
-        if (!p) return;
-        const { full, discount } = p;
-        if (discount < full) {
-          const pct = Math.round((1 - discount / full) * 100);
-          el.closest('.bk-price-card')?.insertAdjacentHTML('afterbegin', `<span class="price-badge price-disc-badge">-${pct}%</span>`);
-          el.innerHTML = `<span class="price-was">€${full}</span><span class="bk-price-card__currency">€</span>${discount}`;
-        } else {
-          el.innerHTML = `<span class="bk-price-card__currency">€</span>${discount}`;
-        }
-      });
+      sitePricing = data.pricing;
+      // A code applied before this landed already owns the strip.
+      if (!promoCodeHidden.value) renderPriceStrip(data.pricing);
     })
     .catch(() => { /* keep static fallback */ });
+
+  // ── Promo code ──────────────────────────────────────────────────────────
+  // Checked against /api/promo, which answers with the season's pricing at the code's
+  // rates. The calendar re-prices the stay from that, the full price stays visible, and
+  // the code rides along with the booking request, where the server checks it again.
+  const promoEntry    = document.getElementById('bkPromoEntry')!;
+  const promoInput    = document.getElementById('bkPromoInput') as HTMLInputElement;
+  const promoApplyBtn = document.getElementById('bkPromoApply') as HTMLButtonElement;
+  const promoApplied  = document.getElementById('bkPromoApplied')!;
+  const promoAppliedText = document.getElementById('bkPromoAppliedText')!;
+  const promoRemoveBtn = document.getElementById('bkPromoRemove') as HTMLButtonElement;
+  const promoErrorEl  = document.getElementById('bkPromoError')!;
+  const promoCodeHidden = document.getElementById('bkPromoCode') as HTMLInputElement;
+
+  function showPromoError(message: string) {
+    promoErrorEl.textContent = message;
+    promoErrorEl.hidden = false;
+  }
+
+  function setPromo(code: string | null, pricing: MonthPricing | null) {
+    promoCodeHidden.value = code ?? '';
+    promoEntry.hidden = code !== null;
+    promoApplied.hidden = code === null;
+    promoAppliedText.textContent = code ? `✓ ${promoAppliedTpl.replace('{{code}}', code)}` : '';
+    if (code === null) promoInput.value = '';
+    const strip = pricing ?? sitePricing;
+    if (strip) renderPriceStrip(strip);
+    document.dispatchEvent(new CustomEvent('booking-pricing-override', { detail: pricing }));
+  }
+
+  async function applyPromo() {
+    const code = promoInput.value.trim().toUpperCase();
+    promoErrorEl.hidden = true;
+    if (!code) return;
+    if (!/^[A-Z0-9]{4,12}$/.test(code)) { showPromoError(promoMessages.promo_invalid); return; }
+    promoApplyBtn.disabled = true;
+    try {
+      const res = await fetch(`/api/promo?code=${encodeURIComponent(code)}`, { headers: { 'Accept': 'application/json' } });
+      const data = await res.json() as { ok: boolean; code?: string; pricing?: MonthPricing; reason?: string };
+      if (data.ok && data.code && data.pricing) setPromo(data.code, data.pricing);
+      else showPromoError(promoMessages[data.reason ?? ''] ?? promoErrorGeneric);
+    } catch {
+      showPromoError(promoErrorGeneric);
+    } finally {
+      promoApplyBtn.disabled = false;
+    }
+  }
+
+  promoApplyBtn.addEventListener('click', applyPromo);
+  promoInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); applyPromo(); }
+  });
+  promoRemoveBtn.addEventListener('click', () => {
+    promoErrorEl.hidden = true;
+    setPromo(null, null);
+    promoInput.focus();
+  });
 
   // Form
   const form = document.getElementById('bookingForm') as HTMLFormElement;
@@ -1040,12 +1204,18 @@ const contactHref = (lang === 'en' ? '' : '/' + lang) + '/contact';
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      const data = await res.json() as { ok: boolean; error?: string };
+      const data = await res.json() as { ok: boolean; error?: string; reason?: string };
 
       if (data.ok) {
         form.style.display = 'none';
         formSuccess.hidden = false;
         document.getElementById('bkForm')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else if (data.reason && promoMessages[data.reason]) {
+        // The code stopped working between applying it and sending (expired or deleted):
+        // drop it, so the summary shows the price the guest would now pay, and say why.
+        setPromo(null, null);
+        showPromoError(promoMessages[data.reason]);
+        throw new Error(promoMessages[data.reason]);
       } else {
         throw new Error(data.error ?? errorGeneric);
       }

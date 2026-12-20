@@ -25,6 +25,8 @@ export interface ReservationRow {
   discount_pct: number | null;
   pricing_snapshot: string | null;
   message: string | null;
+  /** The promo code the stay was booked with, uppercase, or null. Kept as text so it outlives the code. */
+  promo_code: string | null;
   decision_token: string;
   decided_at: number | null;
   deposit_confirmation_sent_at: number | null;
@@ -246,6 +248,7 @@ export interface InsertReservationInput {
   discount_pct: number;
   pricing_snapshot: string;
   message: string | null;
+  promo_code: string | null;
   decision_token: string;
   /**
    * Only set for reservations created straight into a decided state — the admin
@@ -260,16 +263,16 @@ export async function insertReservation(db: D1Database, row: InsertReservationIn
     `INSERT INTO reservations
       (id, created_at, status, full_name, email, phone, language, country, address, source,
        guests, adults, children, children_ages, check_in, check_out, nights, total_eur, message,
-       decision_token, full_total_eur, discount_pct, pricing_snapshot, decided_at)
+       decision_token, full_total_eur, discount_pct, pricing_snapshot, decided_at, promo_code)
      VALUES
-      (?1, unixepoch(), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)`
+      (?1, unixepoch(), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)`
   ).bind(
     row.id, row.status, row.full_name, row.email, row.phone, row.language, row.country, row.address, row.source,
     row.guests, row.adults, row.children, row.children_ages,
     row.check_in, row.check_out, row.nights, row.total_eur,
     row.message, row.decision_token,
     row.full_total_eur, row.discount_pct, row.pricing_snapshot,
-    row.decided_at ?? null,
+    row.decided_at ?? null, row.promo_code,
   ).run();
 }
 
@@ -302,6 +305,7 @@ export interface UpdateReservationInput {
   /** The dated pricing ranges the stay and totals above were derived from. */
   pricing_snapshot: string;
   message: string | null;
+  promo_code: string | null;
 }
 
 export async function updateReservation(
@@ -313,13 +317,13 @@ export async function updateReservation(
        address = ?8, source = ?9, guests = ?10, adults = ?11, children = ?12,
        children_ages = ?13, check_in = ?14, check_out = ?15, nights = ?16,
        total_eur = ?17, full_total_eur = ?18, discount_pct = ?19,
-       pricing_snapshot = ?20, message = ?21
+       pricing_snapshot = ?20, message = ?21, promo_code = ?22
      WHERE id = ?1`
   ).bind(
     id, row.status, row.full_name, row.email, row.phone, row.language, row.country,
     row.address, row.source, row.guests, row.adults, row.children, row.children_ages,
     row.check_in, row.check_out, row.nights, row.total_eur, row.full_total_eur,
-    row.discount_pct, row.pricing_snapshot, row.message,
+    row.discount_pct, row.pricing_snapshot, row.message, row.promo_code,
   ).run();
 }
 
@@ -493,6 +497,16 @@ export interface InvoiceRow {
 export interface CleaningGuestWithRanges extends CleaningGuestRow {
   ranges: GuestStayRange[];
   invoice: { invoice_number: string; sent_at: number } | null;
+  /** The linked reservation's promo code, for display. Always null on a hand-entered row. */
+  promo_code: string | null;
+}
+
+/** The promo code of every reservation that has one, keyed by reservation id. */
+async function promoCodesByReservation(db: D1Database): Promise<Map<string, string>> {
+  const rs = await db
+    .prepare('SELECT id, promo_code FROM reservations WHERE promo_code IS NOT NULL')
+    .all<{ id: string; promo_code: string }>();
+  return new Map((rs.results ?? []).map(r => [r.id, r.promo_code]));
 }
 
 /** Operational-fields-only row returned to the cleaning crew — no financials. */
@@ -554,10 +568,13 @@ export async function listCleaningGuests(db: D1Database): Promise<CleaningGuestW
     invoiceByGuest.set(inv.guest_id, { invoice_number: inv.invoice_number, sent_at: inv.sent_at });
   }
 
+  const promoByRes = await promoCodesByReservation(db);
+
   return guests.map(g => ({
     ...g,
     ranges: byGuest.get(g.id) ?? [],
     invoice: invoiceByGuest.get(g.id) ?? null,
+    promo_code: g.reservation_id ? promoByRes.get(g.reservation_id) ?? null : null,
   }));
 }
 
@@ -572,10 +589,15 @@ export async function getCleaningGuestWithRanges(
     .prepare('SELECT * FROM guest_stay_ranges WHERE guest_id = ?1 ORDER BY sort_order ASC').bind(id)
     .all<GuestStayRange>();
   const invoice = await getInvoice(db, id);
+  const promo = guest.reservation_id
+    ? await db.prepare('SELECT promo_code FROM reservations WHERE id = ?1').bind(guest.reservation_id)
+        .first<{ promo_code: string | null }>()
+    : null;
   return {
     ...guest,
     ranges: rangeRs.results ?? [],
     invoice: invoice ? { invoice_number: invoice.invoice_number, sent_at: invoice.sent_at } : null,
+    promo_code: promo?.promo_code ?? null,
   };
 }
 
@@ -705,6 +727,78 @@ export async function upsertInvoice(
        r2_key         = excluded.r2_key,
        sent_at        = excluded.sent_at`
   ).bind(row.guest_id, row.invoice_number, row.invoice_year, row.invoice_seq, row.r2_key).run();
+}
+
+// ── Promo codes ───────────────────────────────────────────────────────────────
+
+export interface PromoCodeRow {
+  id: string;
+  code: string;
+  jun_eur: number | null;
+  jul_eur: number | null;
+  aug_eur: number | null;
+  sep_eur: number | null;
+  note: string | null;
+  expires_on: string | null;
+  /** 1 while the owner has the code switched on, 0 once deactivated by hand. */
+  active: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface PromoCodeWithUses extends PromoCodeRow {
+  /** Pending and confirmed reservations booked with the code. */
+  uses: number;
+}
+
+/** Everything the create / edit form sets. Active is switched on its own, never by a save. */
+export type PromoCodeInput = Omit<PromoCodeRow, 'id' | 'active' | 'created_at' | 'updated_at'>;
+
+export async function listPromoCodes(db: D1Database): Promise<PromoCodeWithUses[]> {
+  const rs = await db.prepare(
+    `SELECT p.*,
+            (SELECT COUNT(*) FROM reservations r
+              WHERE r.promo_code = p.code AND r.status IN ('pending','confirmed')) AS uses
+       FROM promo_codes p
+      ORDER BY p.created_at DESC`
+  ).all<PromoCodeWithUses>();
+  return rs.results ?? [];
+}
+
+export async function getPromoCode(db: D1Database, id: string): Promise<PromoCodeRow | null> {
+  const r = await db.prepare('SELECT * FROM promo_codes WHERE id = ?1').bind(id).first<PromoCodeRow>();
+  return r ?? null;
+}
+
+/** Looks a code up exactly as stored. Normalise what the user typed first. */
+export async function getPromoCodeByCode(db: D1Database, code: string): Promise<PromoCodeRow | null> {
+  const r = await db.prepare('SELECT * FROM promo_codes WHERE code = ?1').bind(code).first<PromoCodeRow>();
+  return r ?? null;
+}
+
+export async function insertPromoCode(db: D1Database, id: string, row: PromoCodeInput): Promise<void> {
+  await db.prepare(
+    `INSERT INTO promo_codes (id, code, jun_eur, jul_eur, aug_eur, sep_eur, note, expires_on, created_at, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, unixepoch(), unixepoch())`
+  ).bind(id, row.code, row.jun_eur, row.jul_eur, row.aug_eur, row.sep_eur, row.note, row.expires_on).run();
+}
+
+export async function updatePromoCode(db: D1Database, id: string, row: PromoCodeInput): Promise<void> {
+  await db.prepare(
+    `UPDATE promo_codes SET code = ?2, jun_eur = ?3, jul_eur = ?4, aug_eur = ?5, sep_eur = ?6,
+            note = ?7, expires_on = ?8, updated_at = unixepoch()
+      WHERE id = ?1`
+  ).bind(id, row.code, row.jun_eur, row.jul_eur, row.aug_eur, row.sep_eur, row.note, row.expires_on).run();
+}
+
+export async function setPromoCodeActive(db: D1Database, id: string, active: boolean): Promise<void> {
+  await db.prepare('UPDATE promo_codes SET active = ?2, updated_at = unixepoch() WHERE id = ?1')
+    .bind(id, active ? 1 : 0).run();
+}
+
+/** Reservations booked with the code keep it as text, so deleting never touches them. */
+export async function deletePromoCode(db: D1Database, id: string): Promise<void> {
+  await db.prepare('DELETE FROM promo_codes WHERE id = ?1').bind(id).run();
 }
 
 // ── Crew docs ─────────────────────────────────────────────────────────────────

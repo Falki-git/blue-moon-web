@@ -17,7 +17,7 @@ Operates seasonally (June–September). The site is live in **7 languages** — 
 | Styling | Vanilla CSS — scoped component styles + global design system |
 | Fonts | Google Fonts: Playfair Display (serif headings), Nunito (sans-serif body) |
 | Hosting | Cloudflare Workers — static assets via `[assets]` binding; `src/worker/index.ts` is the Worker entry point |
-| Database | Cloudflare D1 (SQLite at the edge) — reservations, manual date blocks, per-month pricing rules, guest data, invoices, crew docs, settings |
+| Database | Cloudflare D1 (SQLite at the edge) — reservations, manual date blocks, per-month pricing rules, promo codes, guest data, invoices, crew docs, settings |
 | Forms | Worker-handled — `POST /api/contact` → `src/worker/contact.ts`; `POST /api/booking` → `src/worker/booking.ts` — both use Resend email API + Cloudflare Turnstile |
 | Interactivity | Vanilla JS inline `<script>` blocks only — no frontend framework |
 
@@ -41,10 +41,11 @@ src/
     crew.ts         # Cleaning-crew API — crew login, guest list, reference docs
     auth.ts         # Session cookie auth for admin and crew; signed decision tokens for owner emails
     db.ts           # D1 query layer — reservations, manual_blocks, pricing_rules, settings,
-                    #   cleaning_guests, guest_stay_ranges, invoices, crew_docs tables
+                    #   cleaning_guests, guest_stay_ranges, invoices, crew_docs, promo_codes tables
     email.ts        # Email builders (owner notification; guest pending/deposit/approved/welcome/eVisitor/invoice)
     invoice.ts      # Bilingual PDF invoice generation (pdf-lib + embedded DejaVu fonts)
     pricing.ts      # Per-month pricing logic, season config, deposit calculation
+    promo.ts        # Promo codes — code format/generation, applying a code's per-month prices
 public/
   images/           # logo.svg, nav-logo.svg, og-image.jpg, favicon.svg
   robots.txt        # Crawler directives; references sitemap-index.xml

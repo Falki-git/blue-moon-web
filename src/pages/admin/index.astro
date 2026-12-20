@@ -81,14 +81,14 @@ import '../../styles/global.css';
           <div id="pastList"></div>
         </details>
 
-        <section class="adm-section">
-          <div class="adm-section__head">
+        <details class="adm-section adm-collapse" id="otherBlock">
+          <summary class="adm-section__head">
             <h2>Other reservations</h2>
             <span class="adm-count" id="otherCount">0</span>
-          </div>
+          </summary>
           <p class="adm-section__hint">Declined and cancelled reservations are kept for audit but no longer hold any dates.</p>
           <div id="otherList"></div>
-        </section>
+        </details>
 
       </div><!-- /panel-booking -->
 
@@ -128,6 +128,66 @@ import '../../styles/global.css';
           </div>
           <p class="adm-section__hint">Changes apply to new reservation requests immediately. Already-confirmed reservations keep their original price.</p>
           <div id="pricingList"></div>
+        </section>
+
+        <section class="adm-section">
+          <div class="adm-section__head">
+            <h2>Promo codes</h2>
+            <span class="adm-count" id="promoCount">0</span>
+          </div>
+          <p class="adm-section__hint">Custom per-night prices for guests you give a code to. Guests enter the code on the booking page; it works any number of times until it expires. Each month is charged at the code's price or the website's price, whichever is lower, so later changes to the website's prices never push a code's guest above what you promised. Leave a month empty to charge the website's price. The full price is still shown to the guest and on the invoice. A booking keeps the price it was made at, so editing a code changes only bookings made afterwards.</p>
+
+          <div class="adm-promo-form" id="promoForm">
+            <div class="adm-promo-row">
+              <div class="adm-promo-field">
+                <label for="promo-code">Code</label>
+                <div class="adm-promo-inline">
+                  <input type="text" id="promo-code" class="adm-promo-code-input" maxlength="12" autocomplete="off" spellcheck="false"
+                         placeholder="e.g. MARKO7" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '')" />
+                  <button type="button" class="adm-btn adm-btn--edit adm-promo-inline__btn" onclick="__generatePromoCode()" title="Generate a new random code">&#8635; Generate</button>
+                </div>
+              </div>
+              <div class="adm-promo-field">
+                <label for="promo-expires">Expires (last valid day)</label>
+                <div class="adm-promo-inline">
+                  <input type="date" id="promo-expires" />
+                  <label class="adm-promo-check">
+                    <input type="checkbox" id="promo-no-expiry" onchange="__togglePromoExpiry()" />
+                    Never
+                  </label>
+                </div>
+              </div>
+              <div class="adm-promo-field adm-promo-field--grow">
+                <label for="promo-note">Note</label>
+                <textarea id="promo-note" rows="1" placeholder="e.g. Marko & family, stayed Aug 2026 — early-bird offer"></textarea>
+              </div>
+            </div>
+            <div class="adm-promo-row">
+              <div class="adm-promo-field">
+                <label for="promo-6">Jun &euro;/night</label>
+                <input type="number" id="promo-6" class="adm-promo-price" min="0" max="10000" step="1" />
+              </div>
+              <div class="adm-promo-field">
+                <label for="promo-7">Jul &euro;/night</label>
+                <input type="number" id="promo-7" class="adm-promo-price" min="0" max="10000" step="1" />
+              </div>
+              <div class="adm-promo-field">
+                <label for="promo-8">Aug &euro;/night</label>
+                <input type="number" id="promo-8" class="adm-promo-price" min="0" max="10000" step="1" />
+              </div>
+              <div class="adm-promo-field">
+                <label for="promo-9">Sep &euro;/night</label>
+                <input type="number" id="promo-9" class="adm-promo-price" min="0" max="10000" step="1" />
+              </div>
+              <div class="adm-promo-actions">
+                <button class="adm-btn" type="button" id="promo-cancel-btn" style="background:var(--white);border:1px solid #d4d9de;" hidden onclick="__cancelPromoEdit()">Cancel</button>
+                <button class="btn btn-primary" type="button" id="promo-save-btn" onclick="__savePromo()">Add promo code</button>
+              </div>
+            </div>
+            <p class="adm-form-error" id="promoError" hidden></p>
+          </div>
+
+          <div id="promoList"></div>
         </section>
 
         <section class="adm-section">
@@ -741,6 +801,63 @@ import '../../styles/global.css';
     .adm-status--open   { background: #e8f5e9; color: #2e7d32; }
     .adm-status--closed { background: #f1dada; color: #a64141; }
 
+    /* Promo codes */
+    .adm-promo-form {
+      background: var(--soft-sky);
+      border-radius: var(--radius);
+      padding: 0.85rem 1rem 1rem;
+      margin-bottom: 1rem;
+    }
+    .adm-promo-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 1.25rem; }
+    .adm-promo-row + .adm-promo-row { margin-top: 0.85rem; }
+    .adm-promo-field { display: flex; flex-direction: column; gap: 0.3rem; }
+    .adm-promo-field--grow { flex: 1 1 16rem; }
+    .adm-promo-field > label,
+    .adm-promo-check {
+      font-size: 0.7rem; font-weight: 800; letter-spacing: 0.06em;
+      text-transform: uppercase; color: var(--text-muted);
+    }
+    /* Every control on the panel shares one height and a white fill — the panel itself is
+       the soft blue the admin inputs normally use, which would swallow them. */
+    .adm-promo-form input[type="text"],
+    .adm-promo-form input[type="number"],
+    .adm-promo-form input[type="date"],
+    .adm-promo-form textarea {
+      box-sizing: border-box; height: 2.5rem;
+      font-family: 'Nunito', sans-serif; font-size: 0.9rem; color: var(--text-dark);
+      background: var(--white); border: 1px solid rgba(74,159,212,0.3);
+      border-radius: var(--radius); padding: 0 0.75rem; outline: none;
+    }
+    .adm-promo-form textarea { width: 100%; min-height: 2.5rem; padding: 0.55rem 0.75rem; resize: vertical; }
+    .adm-promo-form input:focus,
+    .adm-promo-form textarea:focus { border-color: var(--sky-blue); }
+    .adm-promo-form input:disabled { background: #eef2f5; color: var(--text-light); }
+    .adm-promo-inline { display: flex; align-items: center; gap: 0.5rem; }
+    .adm-promo-inline__btn { height: 2.5rem; white-space: nowrap; }
+    .adm-promo-check { display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; white-space: nowrap; }
+    .adm-promo-check input { width: 1rem; height: 1rem; margin: 0; }
+    .adm-promo-actions { margin-left: auto; display: flex; gap: 0.5rem; align-items: center; }
+    .adm-promo-actions .btn { padding: 0.6rem 1.5rem; font-size: 0.85rem; }
+    .adm-promo-code-input { width: 9.5rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+    .adm-promo-price { width: 7rem; }
+    .adm-promo-tag {
+      display: inline-block; margin-top: 3px; padding: 0 0.35rem; border-radius: 3px;
+      background: #fdf1d8; color: #9a6a0c; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.04em;
+    }
+
+    /* The code list: one line per code. */
+    .adm-promo-group .adm-season__body { padding: 0.25rem 0.5rem 0.5rem; overflow-x: auto; }
+    .adm-promo-table { font-size: 0.8rem; table-layout: fixed; min-width: 62rem; }
+    .adm-promo-table th { padding: 0.4rem 0.5rem; font-size: 0.66rem; }
+    .adm-promo-table td { padding: 0.4rem 0.5rem; vertical-align: middle; white-space: nowrap; }
+    .adm-promo-table td.adm-promo-num { text-align: right; }
+    .adm-promo-table th.adm-promo-num { text-align: right; }
+    .adm-promo-table .adm-promo-note-cell { overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); }
+    .adm-promo-table .adm-promo-ts { color: var(--text-muted); font-size: 0.72rem; }
+    .adm-promo-table .adm-promo-btns { display: flex; gap: 0.3rem; justify-content: flex-end; }
+    .adm-promo-code { font-weight: 800; letter-spacing: 0.06em; color: var(--ocean-blue); }
+    .adm-promo-why { font-size: 0.66rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #a64141; margin-left: 0.35rem; }
+
     /* Ranges repeater */
     .guest-ranges {
       border: 1px solid rgba(74,159,212,0.2);
@@ -877,7 +994,8 @@ import '../../styles/global.css';
   </style>
 
   <script>
-    import { seasonOf, currentSeason, seasonRange, bookingWindow } from '../../worker/season';
+    import { seasonOf, currentSeason, seasonRange, bookingWindow, todayIso } from '../../worker/season';
+    import { generatePromoCode } from '../../worker/promo';
 
     type BookingSettings = { minAdvanceDays: number; keyLockerCode: string; bookingSeason: number; bookingOpen: boolean };
     type Reservation = {
@@ -897,6 +1015,13 @@ import '../../styles/global.css';
       payment_confirmation_sent_at: number | null;
       goodbye_email_sent_at: number | null;
       country: string | null;
+      promo_code: string | null;
+    };
+    type PromoCode = {
+      id: string; code: string;
+      jun_eur: number | null; jul_eur: number | null; aug_eur: number | null; sep_eur: number | null;
+      note: string | null; expires_on: string | null; active: number;
+      created_at: number; updated_at: number; uses: number;
     };
     type ManualBlock = { id: string; created_at: number; from_date: string; to_date: string; note: string | null };
     type PricingRule = { month: number; rate_eur: number; discount_rate_eur: number | null; updated_at: number };
@@ -922,6 +1047,7 @@ import '../../styles/global.css';
       final_price: number | null; payout: number | null; net_gain: number | null;
       ranges: GuestStayRange[];
       invoice: { invoice_number: string; sent_at: number } | null;
+      promo_code: string | null;
     };
 
     type DocItem = { id: string; title: string; slug: string; updated_at: number };
@@ -936,12 +1062,20 @@ import '../../styles/global.css';
     let currentGuests: CleaningGuest[] = [];
     let editingDocId: string | null = null;
     let currentDocs: DocItem[] = [];
+    let editingPromoId: string | null = null;
+    /** Which promo groups are expanded; kept here because every refresh redraws them. */
+    const openPromoGroups = new Set<string>(['active']);
+    let currentPromos: PromoCode[] = [];
+    /** The website's current per-night charged price by month, for the promo form's hints. */
+    let siteChargedByMonth = new Map<number, number>();
     /**
      * Past seasons whose block is expanded. The season blocks are redrawn on every render
      * (opening an Edit form, every refresh), so their open state is kept here rather than
      * in the DOM. All start collapsed.
      */
     const openSeasons = new Set<number>();
+    /** The same, for the season blocks under Other reservations. Also all start collapsed. */
+    const openOtherSeasons = new Set<number>();
 
     const COUNTRIES = ['Croatia','Czechia','Germany','Italy','Poland','Slovakia','Slovenia','Switzerland','United Kingdom','Other'];
 
@@ -1159,7 +1293,7 @@ import '../../styles/global.css';
           </tr>` : '';
         return `
           <tr>
-            <td><strong>${esc(g.guest_name)}</strong><br><span style="font-size:0.75rem;color:var(--text-muted);">${esc(g.channel)}${linked ? ' &middot; <span class="adm-linked-badge">from web</span>' : ''}</span></td>
+            <td><strong>${esc(g.guest_name)}</strong><br><span style="font-size:0.75rem;color:var(--text-muted);">${esc(g.channel)}${linked ? ' &middot; <span class="adm-linked-badge">from web</span>' : ''}</span>${g.promo_code ? `<br><span class="adm-promo-tag" title="Booked with promo code">PROMO ${esc(g.promo_code)}</span>` : ''}</td>
             <td>${fmtDate(g.check_in)}</td>
             <td>${fmtDate(g.check_out)}</td>
             <td>${g.nights}</td>
@@ -1303,7 +1437,7 @@ import '../../styles/global.css';
           <td>${r.full_total_eur && r.full_total_eur > r.total_eur
             ? `<span style="text-decoration:line-through;color:var(--text-muted);font-size:0.85rem;">${fmtEur(r.full_total_eur)}</span> <strong>${fmtEur(r.total_eur)}</strong> <span class="price-badge" style="font-size:0.7rem;">-${r.discount_pct}%</span>`
             : `<strong>${fmtEur(r.total_eur)}</strong>`
-          }<br><span style="color:var(--text-muted);font-size:0.72rem;">Dep: ${fmtEur(depositEur(r.total_eur))} &middot; Arr: ${fmtEur(r.total_eur - depositEur(r.total_eur))}</span></td>
+          }<br><span style="color:var(--text-muted);font-size:0.72rem;">Dep: ${fmtEur(depositEur(r.total_eur))} &middot; Arr: ${fmtEur(r.total_eur - depositEur(r.total_eur))}</span>${r.promo_code ? `<br><span class="adm-promo-tag" title="Booked with promo code">PROMO ${esc(r.promo_code)}</span>` : ''}</td>
           <td><span class="adm-status adm-status--${r.status}">${r.status}</span><br><span style="color:var(--text-muted);font-size:0.72rem;">${fmtTs(r.created_at)}</span></td>
           <td><div class="adm-actions">
             <button class="adm-btn adm-btn--edit" onclick="__editReservation('${r.id}')">Edit</button>
@@ -1378,24 +1512,30 @@ import '../../styles/global.css';
         <button class="adm-btn adm-btn--cancel" onclick="__decide('${r.id}','cancel')">Delete reservation</button>
       `;
 
-    /** One collapsible block per past season, newest first. */
-    function pastSeasonBlocks(past: Reservation[]): string {
-      if (past.length === 0) return '<p class="adm-empty">None.</p>';
+    /**
+     * One collapsible block per season, newest first. `open` holds the seasons whose block
+     * is expanded; each list keeps its own, so opening a season under Past reservations
+     * does not open the same season under Other reservations.
+     */
+    function seasonBlocks(
+      reservations: Reservation[], actions: (r: Reservation) => string, open: Set<number>,
+    ): string {
+      if (reservations.length === 0) return '<p class="adm-empty">None.</p>';
       const bySeason = new Map<number, Reservation[]>();
-      for (const r of past) {
+      for (const r of reservations) {
         const season = seasonOf(r.check_in);
         bySeason.set(season, [...(bySeason.get(season) ?? []), r]);
       }
       return [...bySeason.keys()].sort((a, b) => b - a).map(season => {
         const list = bySeason.get(season)!;
         return `
-          <details class="adm-season" data-season="${season}"${openSeasons.has(season) ? ' open' : ''}>
+          <details class="adm-season" data-season="${season}"${open.has(season) ? ' open' : ''}>
             <summary>
               <span class="adm-season__title">Season ${season}</span>
               <span class="adm-season__range">${fmtSeasonRange(season)}</span>
               <span class="adm-count">${list.length}</span>
             </summary>
-            <div class="adm-season__body">${tableRows(list, confirmedActions)}</div>
+            <div class="adm-season__body">${tableRows(list, actions)}</div>
           </details>`;
       }).join('');
     }
@@ -1420,18 +1560,20 @@ import '../../styles/global.css';
         <button class="adm-btn adm-btn--decline" onclick="__decide('${r.id}','decline')">Decline</button>
       `);
       document.getElementById('confirmedList')!.innerHTML = tableRows(confirmed, confirmedActions);
-      document.getElementById('pastList')!.innerHTML = pastSeasonBlocks(past);
-      document.getElementById('otherList')!.innerHTML = tableRows(other, () => '');
+      document.getElementById('pastList')!.innerHTML = seasonBlocks(past, confirmedActions, openSeasons);
+      document.getElementById('otherList')!.innerHTML = seasonBlocks(other, () => '', openOtherSeasons);
     }
 
     // `toggle` does not bubble, so listen in the capture phase to catch it on the season
     // blocks, which are redrawn and so cannot carry their own listeners.
-    document.getElementById('pastList')!.addEventListener('toggle', e => {
-      const el = e.target as HTMLElement;
-      if (!(el instanceof HTMLDetailsElement) || !el.dataset.season) return;
-      const season = Number(el.dataset.season);
-      if (el.open) openSeasons.add(season); else openSeasons.delete(season);
-    }, true);
+    for (const [listId, open] of [['pastList', openSeasons], ['otherList', openOtherSeasons]] as const) {
+      document.getElementById(listId)!.addEventListener('toggle', e => {
+        const el = e.target as HTMLElement;
+        if (!(el instanceof HTMLDetailsElement) || !el.dataset.season) return;
+        const season = Number(el.dataset.season);
+        if (el.open) open.add(season); else open.delete(season);
+      }, true);
+    }
 
     // Manual blocks can only cover the dates guests could otherwise book online, which
     // the server checks too: the current season's booking window.
@@ -1447,7 +1589,13 @@ import '../../styles/global.css';
     /** Expands the blocks a reservation sits in, so a jump to it lands on a visible row. */
     function revealReservation(id: string) {
       const r = currentReservations.find(x => x.id === id);
-      if (!r || !isPastSeason(r)) return;
+      if (!r) return;
+      if (r.status === 'declined' || r.status === 'cancelled') {
+        (document.getElementById('otherBlock') as HTMLDetailsElement).open = true;
+        openOtherSeasons.add(seasonOf(r.check_in));
+        return;
+      }
+      if (!isPastSeason(r)) return;
       (document.getElementById('pastBlock') as HTMLDetailsElement).open = true;
       openSeasons.add(seasonOf(r.check_in));
     }
@@ -1635,6 +1783,12 @@ import '../../styles/global.css';
             <label>Source</label>
             <input type="text" id="${prefix}-source" value="${v(r?.source)}" placeholder="e.g. booking.com" />
           </div>
+          <div class="form-group">
+            <label title="Click &quot;Calculate from pricing rules&quot; to price the stay at the code's rates">Promo code</label>
+            <input type="text" id="${prefix}-promo_code" class="adm-promo-code-input" value="${v(r?.promo_code)}" maxlength="12"
+                   autocomplete="off" spellcheck="false" placeholder="none"
+                   oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '')" />
+          </div>
         </div>
         <div class="adm-form-row">
           <div class="form-group" style="flex:1.4;">
@@ -1671,7 +1825,7 @@ import '../../styles/global.css';
           <div class="guest-ranges__header">
             <span class="guest-ranges__title">Pricing ranges</span>
             <span style="display:flex;gap:0.4rem;">
-              <button type="button" class="adm-btn adm-btn--edit" onclick="__quoteReservation('${prefix}')">Calculate from pricing rules</button>
+              <button type="button" class="adm-btn adm-btn--edit" onclick="__quoteReservation('${prefix}')" title="Uses the promo code's prices when a code is entered">Calculate from pricing rules</button>
               <button type="button" class="adm-btn adm-btn--sm" onclick="__addRange('${prefix}-ranges')">+ Add range</button>
             </span>
           </div>
@@ -1793,10 +1947,18 @@ import '../../styles/global.css';
       });
       if (!from || !to) { alert('Set the start and end dates on a range first.'); return; }
 
+      const promo = resValue(prefix, 'promo_code').trim();
       try {
-        const q = await api<{ ranges: ResRange[] }>(
-          `/api/admin/reservations/quote?checkin=${from}&checkout=${to}`
+        const q = await api<{ ranges: ResRange[]; promoExpiredOn: string | null; promoInactive: boolean }>(
+          `/api/admin/reservations/quote?checkin=${from}&checkout=${to}${promo ? `&promo=${encodeURIComponent(promo)}` : ''}`
         );
+        // Manual entry bypasses the booking rules, so an expired code still prices —
+        // but it should not do so silently.
+        const notes = [
+          q.promoInactive ? 'is deactivated' : '',
+          q.promoExpiredOn ? `expired on ${fmtDate(q.promoExpiredOn)}` : '',
+        ].filter(Boolean);
+        if (notes.length) alert(`Note: ${promo} ${notes.join(' and ')}. Its prices were applied anyway, since this reservation is entered by hand.`);
         // Replaces the rows outright: the rules split the stay by month, which is what
         // the guest was quoted, and anything typed over them was the thing being fixed.
         container.innerHTML = q.ranges
@@ -1827,6 +1989,7 @@ import '../../styles/global.css';
         // so there is nothing else to send and nothing that can disagree with them.
         ranges:         collectRanges(`${prefix}-ranges`),
         message:        orNull('message'),
+        promo_code:     orNull('promo_code'),
       };
     }
 
@@ -2378,6 +2541,237 @@ import '../../styles/global.css';
     }
     (window as any).__updateDiscountHint = updateDiscountHint;
 
+    // ── Promo codes ──────────────────────────────────────────────────────────
+
+    const PROMO_MONTHS: [number, 'jun_eur' | 'jul_eur' | 'aug_eur' | 'sep_eur'][] =
+      [[6, 'jun_eur'], [7, 'jul_eur'], [8, 'aug_eur'], [9, 'sep_eur']];
+
+    /** A new code expires with the current season unless told otherwise. */
+    const defaultPromoExpiry = () => seasonRange(currentSeason()).end;
+
+    /** Short "20/12/26 16:43" stamp for the one-line promo rows; the full one is the tooltip. */
+    const fmtTsShort = (sec: number) => new Date(sec * 1000).toLocaleString('en-GB', {
+      day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit',
+    }).replace(',', '');
+
+    /** A code is usable while switched on and not past its expiry date. */
+    const isPromoUsable = (p: PromoCode, today: string) =>
+      p.active === 1 && (p.expires_on === null || today <= p.expires_on);
+
+    function promoTable(promos: PromoCode[], today: string): string {
+      if (promos.length === 0) return '<p class="adm-empty">None.</p>';
+      const price = (n: number | null) => n === null
+        ? '<span style="color:var(--text-light);" title="Website price">&mdash;</span>'
+        : `<strong>${fmtEur(n)}</strong>`;
+      // Fixed widths, so the Active and Inactive tables line up column for column; the
+      // note takes whatever is left.
+      return `<table class="adm-table adm-promo-table"><colgroup>
+          <col style="width:8.5rem"><col style="width:4rem"><col style="width:4rem"><col style="width:4rem"><col style="width:4rem">
+          <col style="width:6.5rem"><col style="width:3.5rem"><col><col style="width:7rem"><col style="width:7rem"><col style="width:13.5rem">
+        </colgroup><thead><tr>
+          <th>Code</th><th class="adm-promo-num">Jun</th><th class="adm-promo-num">Jul</th><th class="adm-promo-num">Aug</th><th class="adm-promo-num">Sep</th>
+          <th>Expires</th><th class="adm-promo-num">Used</th><th>Note</th><th>Created</th><th>Edited</th><th></th>
+        </tr></thead><tbody>${
+        promos.map(p => {
+          const expired = p.expires_on !== null && today > p.expires_on;
+          const why = [p.active === 1 ? '' : 'off', expired ? 'expired' : ''].filter(Boolean).join(' · ');
+          const toggle = p.active === 1
+            ? `<button class="adm-btn adm-btn--sm adm-btn--cancel" onclick="__setPromoActive('${p.id}', false)" title="Stop guests from using this code">Deactivate</button>`
+            : `<button class="adm-btn adm-btn--sm adm-btn--send" onclick="__setPromoActive('${p.id}', true)" title="Let guests use this code again">Activate</button>`;
+          return `
+          <tr>
+            <td><span class="adm-promo-code">${esc(p.code)}</span>${why ? `<span class="adm-promo-why">${why}</span>` : ''}</td>
+            ${PROMO_MONTHS.map(([, col]) => `<td class="adm-promo-num">${price(p[col])}</td>`).join('')}
+            <td>${p.expires_on === null ? '<span style="color:var(--text-muted);">Never</span>' : fmtDate(p.expires_on)}</td>
+            <td class="adm-promo-num" title="Pending and confirmed bookings made with this code">${p.uses}</td>
+            <td class="adm-promo-note-cell" title="${esc(p.note ?? '')}">${p.note ? esc(p.note) : '&mdash;'}</td>
+            <td class="adm-promo-ts" title="${fmtTs(p.created_at)}">${fmtTsShort(p.created_at)}</td>
+            <td class="adm-promo-ts" title="${p.updated_at !== p.created_at ? fmtTs(p.updated_at) : 'Never edited'}">${p.updated_at !== p.created_at ? fmtTsShort(p.updated_at) : '&mdash;'}</td>
+            <td><div class="adm-promo-btns">
+              <button class="adm-btn adm-btn--sm adm-btn--edit" onclick="__editPromo('${p.id}')">Edit</button>
+              ${toggle}
+              <button class="adm-btn adm-btn--sm adm-btn--remove" onclick="__removePromo('${p.id}')">Delete</button>
+            </div></td>
+          </tr>`;
+        }).join('')
+      }</tbody></table>`;
+    }
+
+    /**
+     * Two collapsible groups: codes guests can use now, and the rest — switched off by
+     * hand or past their expiry date. Active starts open, inactive closed.
+     */
+    function renderPromoList(promos: PromoCode[]): string {
+      if (promos.length === 0) return '<p class="adm-empty">No promo codes yet.</p>';
+      const today = todayIso();
+      const active   = promos.filter(p => isPromoUsable(p, today));
+      const inactive = promos.filter(p => !isPromoUsable(p, today));
+      const group = (key: string, title: string, hint: string, list: PromoCode[]) => `
+        <details class="adm-season adm-promo-group" data-promo-group="${key}"${openPromoGroups.has(key) ? ' open' : ''}>
+          <summary>
+            <span class="adm-season__title">${title}</span>
+            <span class="adm-season__range">${hint}</span>
+            <span class="adm-count">${list.length}</span>
+          </summary>
+          <div class="adm-season__body">${promoTable(list, today)}</div>
+        </details>`;
+      return group('active', 'Active', 'Guests can use these now', active)
+        + group('inactive', 'Inactive', 'Deactivated or expired', inactive);
+    }
+
+    async function setPromoActive(id: string, active: boolean) {
+      const p = currentPromos.find(x => x.id === id);
+      if (!p) return;
+      if (!active && !confirm(`Deactivate ${p.code}? Guests can no longer use it until you activate it again. Bookings already made with it are not affected.`)) return;
+      try {
+        await api(`/api/admin/promo-codes/${id}/active`, { method: 'POST', body: JSON.stringify({ active }) });
+        await refresh();
+        const today = todayIso();
+        // Reactivating an expired code still leaves it unusable: say why it stayed put.
+        if (active && p.expires_on !== null && today > p.expires_on) {
+          alert(`${p.code} is active again, but it expired on ${fmtDate(p.expires_on)}. Edit it and move the expiry date to let guests use it.`);
+        }
+      } catch (e) {
+        alert(e instanceof Error ? e.message : 'Could not change the code');
+      }
+    }
+    (window as any).__setPromoActive = setPromoActive;
+
+    // `toggle` does not bubble; catch it in the capture phase on the redrawn groups.
+    document.getElementById('promoList')!.addEventListener('toggle', e => {
+      const el = e.target as HTMLElement;
+      if (!(el instanceof HTMLDetailsElement) || !el.dataset.promoGroup) return;
+      if (el.open) openPromoGroups.add(el.dataset.promoGroup); else openPromoGroups.delete(el.dataset.promoGroup);
+    }, true);
+
+    /** Shows each month's current website price as the placeholder of its promo field. */
+    function updatePromoPlaceholders() {
+      for (const [m] of PROMO_MONTHS) {
+        const el = document.getElementById(`promo-${m}`) as HTMLInputElement | null;
+        const site = siteChargedByMonth.get(m);
+        if (el) el.placeholder = site !== undefined ? `web ${site}` : '';
+      }
+    }
+
+    function togglePromoExpiry() {
+      const never  = (document.getElementById('promo-no-expiry') as HTMLInputElement).checked;
+      const dateEl = document.getElementById('promo-expires') as HTMLInputElement;
+      dateEl.disabled = never;
+      if (never) dateEl.value = '';
+      else if (!dateEl.value) dateEl.value = defaultPromoExpiry();
+    }
+    (window as any).__togglePromoExpiry = togglePromoExpiry;
+
+    function generatePromo() {
+      // Skip the (vanishingly unlikely) collision with a code already in the list.
+      const taken = new Set(currentPromos.filter(p => p.id !== editingPromoId).map(p => p.code));
+      let code = generatePromoCode();
+      while (taken.has(code)) code = generatePromoCode();
+      (document.getElementById('promo-code') as HTMLInputElement).value = code;
+    }
+    (window as any).__generatePromoCode = generatePromo;
+
+    /** Empties the form back to a fresh code: generated name, season-end expiry. */
+    function resetPromoForm() {
+      editingPromoId = null;
+      for (const [m] of PROMO_MONTHS) (document.getElementById(`promo-${m}`) as HTMLInputElement).value = '';
+      (document.getElementById('promo-note') as HTMLTextAreaElement).value = '';
+      (document.getElementById('promo-no-expiry') as HTMLInputElement).checked = false;
+      const dateEl = document.getElementById('promo-expires') as HTMLInputElement;
+      dateEl.disabled = false;
+      dateEl.value = defaultPromoExpiry();
+      generatePromo();
+      (document.getElementById('promo-save-btn') as HTMLButtonElement).textContent = 'Add promo code';
+      (document.getElementById('promo-cancel-btn') as HTMLButtonElement).hidden = true;
+      (document.getElementById('promoError') as HTMLElement).hidden = true;
+    }
+
+    async function savePromo() {
+      const errEl = document.getElementById('promoError') as HTMLElement;
+      errEl.hidden = true;
+      const fail = (msg: string) => { errEl.textContent = msg; errEl.hidden = false; };
+
+      const code = (document.getElementById('promo-code') as HTMLInputElement).value.trim().toUpperCase();
+      if (!/^[A-Z0-9]{4,12}$/.test(code)) return fail('The code must be 4–12 letters (A–Z) or digits.');
+
+      const body: Record<string, unknown> = { code };
+      const notCheaper: string[] = [];
+      let anyPrice = false;
+      for (const [m, col] of PROMO_MONTHS) {
+        const raw = (document.getElementById(`promo-${m}`) as HTMLInputElement).value.trim();
+        if (raw === '') { body[col] = null; continue; }
+        const n = Number(raw);
+        if (!Number.isFinite(n) || n < 0) return fail(`Enter a valid ${monthName(m)} price, or leave it empty.`);
+        body[col] = Math.round(n);
+        anyPrice = true;
+        const site = siteChargedByMonth.get(m);
+        if (site !== undefined && Math.round(n) >= site) notCheaper.push(`${monthName(m)}: ${fmtEur(Math.round(n))} (website charges ${fmtEur(site)})`);
+      }
+      if (!anyPrice) {
+        return fail('Enter a discounted price for at least one month — a promo code without one changes nothing.');
+      }
+      if (notCheaper.length > 0 && !confirm(
+        `These prices are not below what the website charges now, so they will not lower the price unless the website price goes up:\n\n${notCheaper.join('\n')}\n\nSave anyway?`,
+      )) return;
+
+      const never = (document.getElementById('promo-no-expiry') as HTMLInputElement).checked;
+      const expires = (document.getElementById('promo-expires') as HTMLInputElement).value;
+      if (!never && !expires) return fail('Pick an expiry date, or tick "Never expires".');
+      body.expires_on = never ? null : expires;
+      body.note = (document.getElementById('promo-note') as HTMLTextAreaElement).value.trim() || null;
+
+      try {
+        if (editingPromoId) {
+          await api(`/api/admin/promo-codes/${editingPromoId}`, { method: 'PUT', body: JSON.stringify(body) });
+        } else {
+          await api('/api/admin/promo-codes', { method: 'POST', body: JSON.stringify(body) });
+        }
+        await refresh();
+        resetPromoForm();
+      } catch (e) {
+        fail(e instanceof Error ? e.message : 'Save failed');
+      }
+    }
+    (window as any).__savePromo = savePromo;
+
+    function editPromo(id: string) {
+      const p = currentPromos.find(x => x.id === id);
+      if (!p) return;
+      editingPromoId = id;
+      (document.getElementById('promo-code') as HTMLInputElement).value = p.code;
+      for (const [m, col] of PROMO_MONTHS) {
+        (document.getElementById(`promo-${m}`) as HTMLInputElement).value = p[col] === null ? '' : String(p[col]);
+      }
+      (document.getElementById('promo-note') as HTMLTextAreaElement).value = p.note ?? '';
+      (document.getElementById('promo-no-expiry') as HTMLInputElement).checked = p.expires_on === null;
+      const dateEl = document.getElementById('promo-expires') as HTMLInputElement;
+      dateEl.disabled = p.expires_on === null;
+      dateEl.value = p.expires_on ?? '';
+      (document.getElementById('promo-save-btn') as HTMLButtonElement).textContent = 'Save changes';
+      (document.getElementById('promo-cancel-btn') as HTMLButtonElement).hidden = false;
+      (document.getElementById('promoError') as HTMLElement).hidden = true;
+      document.getElementById('promoForm')!.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    (window as any).__editPromo = editPromo;
+    (window as any).__cancelPromoEdit = resetPromoForm;
+
+    async function removePromo(id: string) {
+      const p = currentPromos.find(x => x.id === id);
+      if (!p) return;
+      const usedNote = p.uses > 0
+        ? ` ${p.uses} booking${p.uses !== 1 ? 's' : ''} made with it keep${p.uses === 1 ? 's' : ''} its price and still show${p.uses === 1 ? 's' : ''} the code.`
+        : '';
+      if (!confirm(`Delete promo code ${p.code}? Guests can no longer use it.${usedNote}`)) return;
+      try {
+        await api(`/api/admin/promo-codes/${id}`, { method: 'DELETE' });
+        if (editingPromoId === id) resetPromoForm();
+        await refresh();
+      } catch (e) {
+        alert(e instanceof Error ? e.message : 'Delete failed');
+      }
+    }
+    (window as any).__removePromo = removePromo;
+
     // ── Crew docs ────────────────────────────────────────────────────────────
 
     function renderDocsList(docs: DocItem[]): string {
@@ -2463,13 +2857,14 @@ import '../../styles/global.css';
     (window as any).__removeDoc = removeDoc;
 
     async function refresh() {
-      const [resData, blockData, priceData, settingsData, cleaningData, docsData] = await Promise.all([
+      const [resData, blockData, priceData, settingsData, cleaningData, docsData, promoData] = await Promise.all([
         api<{ reservations: Reservation[] }>('/api/admin/reservations'),
         api<{ blocks: ManualBlock[] }>('/api/admin/blocks'),
         api<{ pricing: PricingRule[] }>('/api/admin/pricing'),
         api<BookingSettings>('/api/admin/settings'),
         api<{ guests: CleaningGuest[] }>('/api/admin/cleaning-guests'),
         api<{ docs: DocItem[] }>('/api/admin/docs'),
+        api<{ promoCodes: PromoCode[] }>('/api/admin/promo-codes'),
       ]);
 
       currentReservations = resData.reservations;
@@ -2518,6 +2913,17 @@ import '../../styles/global.css';
         `;
       }).join('');
       document.getElementById('pricingList')!.innerHTML = pricingHtml;
+
+      // What a guest without a code pays per night — the bar a promo price has to beat.
+      siteChargedByMonth = new Map([6, 7, 8, 9].map(m => {
+        const p = pricingByMonth.get(m);
+        const rate = p?.rate_eur ?? 0;
+        return [m, p?.discount_rate_eur != null && p.discount_rate_eur < rate ? p.discount_rate_eur : rate];
+      }));
+      updatePromoPlaceholders();
+      currentPromos = promoData.promoCodes;
+      document.getElementById('promoCount')!.textContent = String(currentPromos.length);
+      document.getElementById('promoList')!.innerHTML = renderPromoList(currentPromos);
 
       const season = settingsData.bookingSeason;
       document.getElementById('settingsList')!.innerHTML = `
@@ -2641,6 +3047,8 @@ import '../../styles/global.css';
         guestError.hidden = false;
       }
     });
+
+    resetPromoForm();
 
     refresh()
       .then(() => { loading.style.display = 'none'; content.hidden = false; })
