@@ -48,6 +48,14 @@ export function seasonRange(season: number): DateRange {
 }
 
 /**
+ * Settings key holding whether a season is open for online booking ('1' open, '0' or no
+ * row closed). One key per season, so a new season starts closed until the owner opens it.
+ */
+export function bookingOpenKey(season: number): string {
+  return `booking_open_${season}`;
+}
+
+/**
  * The dates guests can book online in a season, both inclusive: 1 June – 30 September
  * of the season's year. Manual reservations entered in the admin panel are not held to it.
  */

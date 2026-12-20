@@ -8,7 +8,7 @@ import {
   getReservation, updateReservationStatus, markGuestEmailSent,
   insertReservation, updateReservation,
   insertManualBlock, deleteManualBlock,
-  upsertPricingRule, getSetting, upsertSetting,
+  upsertPricingRule, getSetting, upsertSetting, isBookingOpen,
   getKeyLockerCode, isValidKeyLockerCode, KEY_LOCKER_CODE_KEY,
   listCleaningGuests, insertCleaningGuest, updateCleaningGuest, deleteCleaningGuest,
   setGuestReservationLink,
@@ -17,6 +17,7 @@ import {
   type ReservationStatus, type GuestStayRange, type UpdateReservationInput,
 } from './db';
 import { isInSeason, currentBookingWindow, fmtWindow, SEASON_MONTHS, computeTotal, loadPricing } from './pricing';
+import { bookingOpenKey, currentSeason } from './season';
 import {
   sendEmail, buildGuestBookingApproved, buildGuestDepositReceived, buildGuestInvoiceEmail,
   buildGuestWelcome, buildGuestEvisitorRequest, buildGuestBookingPending,
@@ -58,11 +59,16 @@ function err(status: number, error: string): Response {
 const slugify = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
 /** Every admin-editable setting, with its fallback when nothing has been saved yet. */
-async function readSettings(db: D1Database): Promise<{ minAdvanceDays: number; keyLockerCode: string }> {
+async function readSettings(db: D1Database): Promise<{
+  minAdvanceDays: number; keyLockerCode: string; bookingSeason: number; bookingOpen: boolean;
+}> {
   const val = await getSetting(db, 'min_advance_days');
+  const bookingSeason = currentSeason();
   return {
     minAdvanceDays: val !== null ? (parseInt(val, 10) || 0) : 3,
     keyLockerCode: await getKeyLockerCode(db),
+    bookingSeason,
+    bookingOpen: await isBookingOpen(db, bookingSeason),
   };
 }
 
@@ -759,6 +765,16 @@ export async function handleAdmin(request: Request, env: Env, ctx: ExecutionCont
         return err(400, 'keyLockerCode must be exactly 4 digits');
       }
       await upsertSetting(env.DB, KEY_LOCKER_CODE_KEY, code);
+    }
+
+    // The season travels with the switch, so a page left open across 1 November cannot
+    // open the new season while showing the old one.
+    if (body.bookingOpen !== undefined) {
+      if (typeof body.bookingOpen !== 'boolean') return err(400, 'bookingOpen must be true or false');
+      if (Number(body.season) !== currentSeason()) {
+        return err(409, 'The season has changed since this page was loaded. Reload and try again.');
+      }
+      await upsertSetting(env.DB, bookingOpenKey(currentSeason()), body.bookingOpen ? '1' : '0');
     }
 
     return ok(await readSettings(env.DB));

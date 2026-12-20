@@ -731,6 +731,16 @@ import '../../styles/global.css';
     }
     .adm-settings-row__input:focus { border-color: var(--sky-blue); background: var(--white); }
 
+    .adm-booking-switch {
+      background: var(--soft-sky);
+      border-radius: var(--radius);
+      padding: 0.85rem 1rem;
+      margin-bottom: 0.5rem;
+    }
+    .adm-booking-switch .adm-status { font-size: 0.78rem; padding: 0.3rem 0.8rem; }
+    .adm-status--open   { background: #e8f5e9; color: #2e7d32; }
+    .adm-status--closed { background: #f1dada; color: #a64141; }
+
     /* Ranges repeater */
     .guest-ranges {
       border: 1px solid rgba(74,159,212,0.2);
@@ -869,7 +879,7 @@ import '../../styles/global.css';
   <script>
     import { seasonOf, currentSeason, seasonRange, bookingWindow } from '../../worker/season';
 
-    type BookingSettings = { minAdvanceDays: number; keyLockerCode: string };
+    type BookingSettings = { minAdvanceDays: number; keyLockerCode: string; bookingSeason: number; bookingOpen: boolean };
     type Reservation = {
       id: string;
       created_at: number;
@@ -2284,6 +2294,23 @@ import '../../styles/global.css';
     }
     (window as any).__saveMinAdvanceDays = saveMinAdvanceDays;
 
+    async function setBookingOpen(season: number, open: boolean) {
+      const question = open
+        ? `Open online booking for Season ${season}? Guests will be able to request stays straight away.`
+        : `Close online booking for Season ${season}? The booking page will show a locked calendar and new requests will be refused. Existing reservations are not affected.`;
+      if (!confirm(question)) return;
+      try {
+        await api('/api/admin/settings', {
+          method: 'POST',
+          body: JSON.stringify({ bookingOpen: open, season }),
+        });
+        await refresh();
+      } catch (e) {
+        alert(e instanceof Error ? e.message : 'Save failed');
+      }
+    }
+    (window as any).__setBookingOpen = setBookingOpen;
+
     async function saveKeyLockerCode() {
       const input = document.getElementById('setting-key-locker-code') as HTMLInputElement;
       const btn   = document.getElementById('setting-key-locker-btn') as HTMLButtonElement;
@@ -2492,7 +2519,20 @@ import '../../styles/global.css';
       }).join('');
       document.getElementById('pricingList')!.innerHTML = pricingHtml;
 
+      const season = settingsData.bookingSeason;
       document.getElementById('settingsList')!.innerHTML = `
+        <div class="adm-settings-row adm-booking-switch">
+          <div style="flex:1;">
+            <div class="adm-settings-row__label">Online booking — Season ${season}</div>
+            <div class="adm-settings-row__hint">${settingsData.bookingOpen
+              ? `Guests can request stays between ${fmtDate(bookingWindow(season).start)} and ${fmtDate(bookingWindow(season).end)} on the booking page.`
+              : `Closed: the booking page shows a locked calendar asking guests to contact you, and booking requests are refused.`}
+              Each season starts closed, so Season ${season + 1} stays closed until you open it here after 1 November ${season}.</div>
+          </div>
+          <span class="adm-status adm-status--${settingsData.bookingOpen ? 'open' : 'closed'}">${settingsData.bookingOpen ? 'Open' : 'Closed'}</span>
+          <button class="adm-btn ${settingsData.bookingOpen ? 'adm-btn--cancel' : 'adm-btn--approve'}" type="button"
+            onclick="__setBookingOpen(${season}, ${!settingsData.bookingOpen})">${settingsData.bookingOpen ? 'Close bookings' : 'Open bookings'}</button>
+        </div>
         <div class="adm-settings-row">
           <div style="flex:1;">
             <div class="adm-settings-row__label">Minimum advance booking days</div>

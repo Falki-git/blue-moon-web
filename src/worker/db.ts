@@ -1,3 +1,5 @@
+import { bookingOpenKey } from './season';
+
 export type ReservationStatus = 'pending' | 'confirmed' | 'declined' | 'cancelled';
 
 export interface ReservationRow {
@@ -386,6 +388,11 @@ export async function upsertPricingRule(
     `INSERT INTO pricing_rules (month, rate_eur, discount_rate_eur, updated_at) VALUES (?1, ?2, ?3, unixepoch())
        ON CONFLICT(month) DO UPDATE SET rate_eur = excluded.rate_eur, discount_rate_eur = excluded.discount_rate_eur, updated_at = excluded.updated_at`
   ).bind(month, rateEur, discountRateEur).run();
+}
+
+/** Whether guests can book a season online. Closed until the owner opens it in the admin panel. */
+export async function isBookingOpen(db: D1Database, season: number): Promise<boolean> {
+  return (await getSetting(db, bookingOpenKey(season))) === '1';
 }
 
 export async function getSetting(db: D1Database, key: string): Promise<string | null> {
