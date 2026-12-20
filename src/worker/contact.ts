@@ -1,11 +1,9 @@
 import type { Env } from './index';
 import { esc, emailShell, detailRow, detailTable, sectionHeading } from './email';
 import { getTranslations, INTL_LOCALE_MAP, type SupportedLang, SUPPORTED_LANGS } from '../i18n/utils';
-import { MAX_GUESTS } from './pricing';
+import { MAX_GUESTS, currentBookingWindow, fmtWindow } from './pricing';
 
 const EMAIL_RE     = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
-const SEASON_START = '2026-06-01';
-const SEASON_END   = '2026-09-30';
 const FROM         = 'Blue Moon Apartment <reservations@bluemoonmandre.eu>';
 
 const LANG_MAP: Record<string, string> = {
@@ -55,11 +53,16 @@ export async function handleContact(request: Request, env: Env, ctx: ExecutionCo
   if (!email || !EMAIL_RE.test(email)) return err(400, 'Valid email is required');
   if (!message)                        return err(400, 'Message is required');
 
-  if (checkin && (checkin < SEASON_START || checkin > '2026-09-27')) {
-    return err(400, 'Check-in must be within the season (1 Jun – 27 Sep 2026)');
+  // Check-in may fall up to three days before the season ends, check-out from three
+  // days after it starts.
+  const season = currentBookingWindow();
+  const checkinRange  = { start: season.start, end: addDays(season.end, -3) };
+  const checkoutRange = { start: addDays(season.start, 3), end: season.end };
+  if (checkin && (checkin < checkinRange.start || checkin > checkinRange.end)) {
+    return err(400, `Check-in must be within the season (${fmtWindow(checkinRange)})`);
   }
-  if (checkout && (checkout < '2026-06-04' || checkout > SEASON_END)) {
-    return err(400, 'Check-out must be within the season (4 Jun – 30 Sep 2026)');
+  if (checkout && (checkout < checkoutRange.start || checkout > checkoutRange.end)) {
+    return err(400, `Check-out must be within the season (${fmtWindow(checkoutRange)})`);
   }
   if (checkin && checkout && checkout < addDays(checkin, 5)) {
     return err(400, 'Minimum stay is 5 nights');

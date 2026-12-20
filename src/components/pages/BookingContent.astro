@@ -14,6 +14,7 @@ interface Props {
 const { lang, T } = Astro.props;
 const b = T.booking;
 const locale = INTL_LOCALE_MAP[lang as SupportedLang] ?? 'en-GB';
+const contactHref = (lang === 'en' ? '' : '/' + lang) + '/contact';
 ---
 
 <PageLayout
@@ -87,7 +88,7 @@ const locale = INTL_LOCALE_MAP[lang as SupportedLang] ?? 'en-GB';
 
       <div class="bk-pick">
         <div class="bk-pick__cal">
-          <BookingCalendar T={T} />
+          <BookingCalendar T={T} contactHref={contactHref} />
         </div>
 
         <aside class="bk-pick__sum" id="bkSum">
@@ -719,6 +720,12 @@ const locale = INTL_LOCALE_MAP[lang as SupportedLang] ?? 'en-GB';
   function fmtEur(n: number): string {
     return `€${n.toLocaleString('en-GB')}`;
   }
+
+  // Booking switched off in the admin panel: the calendar shows its closed notice, and
+  // the request form below has nothing to send, so it goes.
+  document.addEventListener('booking-closed', () => {
+    document.getElementById('bkForm')!.hidden = true;
+  });
 
   document.addEventListener('booking-range-change', (e) => {
     const d = (e as CustomEvent).detail as RangeDetail;

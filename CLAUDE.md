@@ -113,6 +113,8 @@ Single-locale, English-only routes:
 
 Copy edits go in the JSON files, never inline in the `.astro` components.
 
+**Years**: never write a year into the copy. Use `{{season}}` (the current season — Season 2027 runs 1 Nov 2026 – 31 Oct 2027, see `src/worker/season.ts`) or `{{year}}` (calendar year, for copyright). `getTranslations` fills them in at build time, so a deploy after 1 November moves the site to the new season. Online booking for each new season starts **closed** until the owner opens it in Admin → Settings.
+
 ## Images
 
 Two patterns coexist:

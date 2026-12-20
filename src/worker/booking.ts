@@ -1,11 +1,11 @@
 import type { Env } from './index';
 import {
-  computeTotal, depositEur, isInSeason, loadPricing,
-  MIN_NIGHTS, MAX_GUESTS, SEASON_2026, DEPOSIT_PCT, SEASON_MONTHS,
+  computeTotal, depositEur, loadPricing, currentBookingWindow, fmtWindow,
+  MIN_NIGHTS, MAX_GUESTS, DEPOSIT_PCT, SEASON_MONTHS,
 } from './pricing';
 import {
   insertReservation, listOccupiedDates, rangeOverlapsOccupied,
-  getReservation, updateReservationStatus, getSetting, markGuestEmailSent,
+  getReservation, updateReservationStatus, getSetting, markGuestEmailSent, isBookingOpen,
 } from './db';
 import { signDecisionToken, verifyDecisionToken } from './auth';
 import { createGuestFromReservation, detachGuestForReservation } from './guestSync';
@@ -31,7 +31,9 @@ function diffNights(checkIn: string, checkOut: string): number {
 
 export async function handleAvailability(_request: Request, env: Env): Promise<Response> {
   const pricing = await loadPricing(env.DB);
-  const occ = await listOccupiedDates(env.DB, SEASON_2026.start, SEASON_2026.end);
+  const bookable = currentBookingWindow();
+  const occ = await listOccupiedDates(env.DB, bookable.start, bookable.end);
+  const bookingOpen = await isBookingOpen(env.DB, bookable.season);
   const minAdvanceDaysStr = await getSetting(env.DB, 'min_advance_days');
   const minAdvanceDays = minAdvanceDaysStr !== null ? (parseInt(minAdvanceDaysStr, 10) || 0) : 3;
 
@@ -47,7 +49,11 @@ export async function handleAvailability(_request: Request, env: Env): Promise<R
     pendingCheckoutOnly: occ.pendingCheckoutOnly,
     pendingCheckinOnly: occ.pendingCheckinOnly,
     pricing: pricingByMonth,
-    season: SEASON_2026,
+    season: { start: bookable.start, end: bookable.end },
+    seasonYear: bookable.season,
+    // The owner opens each season by hand in the admin panel; until then the calendar
+    // shows as closed and handleBooking refuses requests.
+    bookingOpen,
     minNights: MIN_NIGHTS,
     depositPct: DEPOSIT_PCT,
     minAdvanceDays,
@@ -93,8 +99,13 @@ export async function handleBooking(request: Request, env: Env, ctx: ExecutionCo
   const guests = Math.round(adults) + Math.round(children);
   if (guests > MAX_GUESTS) return err(400, `Maximum ${MAX_GUESTS} guests in total`);
 
-  if (!isInSeason(checkin) || !isInSeason(checkout)) {
-    return err(400, 'Dates must be within the season (1 Jun – 30 Sep 2026)');
+  const bookable = currentBookingWindow();
+  const inWindow = (iso: string) => iso >= bookable.start && iso <= bookable.end;
+  if (!inWindow(checkin) || !inWindow(checkout)) {
+    return err(400, `Dates must be within the season (${fmtWindow(bookable)})`);
+  }
+  if (!await isBookingOpen(env.DB, bookable.season)) {
+    return err(403, 'Online booking is currently closed. Please contact us with any inquiries.');
   }
   const nights = diffNights(checkin, checkout);
   if (nights < MIN_NIGHTS) {

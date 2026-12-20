@@ -5,6 +5,7 @@ import si from './si.json';
 import it from './it.json';
 import pl from './pl.json';
 import cz from './cz.json';
+import { currentSeason, todayIso } from '../worker/season';
 
 export const SUPPORTED_LANGS = ['en', 'hr', 'de', 'si', 'it', 'pl', 'cz'] as const;
 export type SupportedLang = typeof SUPPORTED_LANGS[number];
@@ -56,9 +57,30 @@ function deepMerge<T extends Record<string, unknown>>(base: T, override: DeepPar
 
 const translations: Record<string, DeepPartial<Translations>> = { en, hr, de, si, it, pl, cz };
 
+/**
+ * Copy never names a year outright. `{{season}}` stands for the current season (see
+ * worker/season.ts: Season 2027 runs 1 Nov 2026 – 31 Oct 2027) and `{{year}}` for the
+ * calendar year, for the copyright line. Pages are static, so they are filled in at
+ * build time: a deploy after 1 November is what moves the site to the new season.
+ * The worker fills them in when it builds an email.
+ */
+function fillYears<T>(node: T, vars: { season: string; year: string }): T {
+  if (typeof node === 'string') {
+    return node.replace(/\{\{(season|year)\}\}/g, (_, k: 'season' | 'year') => vars[k]) as T;
+  }
+  if (Array.isArray(node)) return node.map(v => fillYears(v, vars)) as T;
+  if (typeof node === 'object' && node !== null) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(node)) out[k] = fillYears(v, vars);
+    return out as T;
+  }
+  return node;
+}
+
 export function getTranslations(lang: string): Translations {
   const override = translations[lang] ?? {};
-  return deepMerge(en, override as DeepPartial<Translations>);
+  const merged = deepMerge(en, override as DeepPartial<Translations>);
+  return fillYears(merged, { season: String(currentSeason()), year: todayIso().slice(0, 4) });
 }
 
 /** Dot-notation key lookup with {{var}} interpolation. Returns the key itself if not found. */
